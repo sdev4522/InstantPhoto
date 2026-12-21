@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "TurantPhoto",
+    "slug": "turantphoto",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "turantphoto",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "in.turantphoto.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFF1F2",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "in.turantphoto.app",
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#E11D48",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-localization",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "\u092b\u094b\u091f\u094b \u0916\u0940\u0902\u091a\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0915\u0948\u092e\u0930\u093e \u091a\u093e\u0939\u093f\u090f",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "\u0917\u0948\u0932\u0930\u0940 \u0938\u0947 \u092b\u094b\u091f\u094b \u091a\u0941\u0928\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "\u0936\u0940\u091f \u0917\u0948\u0932\u0930\u0940 \u092e\u0947\u0902 \u0938\u0947\u0935 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

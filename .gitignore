@@ -4,3 +4,4 @@ dist/
 *.log
 .env
 vendor/
+node_modules.broken/

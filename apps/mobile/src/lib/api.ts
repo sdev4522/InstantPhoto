@@ -1,0 +1,87 @@
+// Backend client (Laravel, apps/api). Offline-first: everything works without it; quota syncs later.
+// EXPO_PUBLIC_API_URL unset → dev stub mode (any 6-digit OTP, local quota only).
+import * as Crypto from 'expo-crypto';
+
+import { getState, setState, type PrintJob } from './store';
+
+export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || '';
+export const stubMode = !API_URL;
+const GRACE = 5;
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getState().token;
+  const r = await fetch(`${API_URL}/api${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init.headers,
+    },
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.message || `HTTP ${r.status}`);
+  return body as T;
+}
+
+export async function sendOtp(mobile: string) {
+  if (stubMode) return { ok: true };
+  return call<{ ok: boolean }>('/auth/send-otp', { method: 'POST', body: JSON.stringify({ mobile }) });
+}
+
+export async function verifyOtp(mobile: string, otp: string) {
+  if (stubMode) {
+    const code = 'TP' + (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA1, mobile)).slice(0, 6).toUpperCase();
+    setState({ token: 'stub', mobile, referralCode: code });
+    return;
+  }
+  const r = await call<{ token: string }>('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ mobile, otp }) });
+  setState({ token: r.token, mobile });
+  await refreshMe();
+}
+
+interface Me { user: { mobile: string; referral_code: string }; plan: 'free' | 'basic' | 'pro'; quota_balance: number }
+
+export async function refreshMe() {
+  if (stubMode) return;
+  try {
+    await syncPrints();
+    const me = await call<Me>('/me');
+    setState({ quota: me.quota_balance, plan: me.plan, referralCode: me.user.referral_code });
+  } catch { /* offline: keep local view */ }
+}
+
+export async function refreshConfig() {
+  if (stubMode) return;
+  try { setState({ config: await call('/config') }); } catch { /* keep cached */ }
+}
+
+export function canPrint(sheets: number) {
+  const s = getState();
+  return s.plan !== 'free' || s.quota - sheets >= -GRACE;
+}
+
+/** Local debit now; server reconciles on sync (server authoritative). */
+export function debitLocal(sheets: number) {
+  setState((s) => (s.plan === 'free' ? { quota: s.quota - sheets } : {}));
+}
+
+export async function syncPrints() {
+  if (stubMode) return;
+  const pending = getState().jobs.filter((j) => j.status === 'done' && !j.synced);
+  if (!pending.length) return;
+  const r = await call<{ quota_balance: number }>('/prints/sync', {
+    method: 'POST',
+    body: JSON.stringify({
+      jobs: pending.map((j: PrintJob) => ({ client_id: j.id, count: j.count, sheets: j.sheets, paper: j.paper, preset: 'passport_in', status: 'done', printed_at: new Date(j.at).toISOString() })),
+    }),
+  });
+  const ids = new Set(pending.map((j) => j.id));
+  setState((s) => ({ quota: r.quota_balance, jobs: s.jobs.map((j) => (ids.has(j.id) ? { ...j, synced: true } : j)) }));
+}
+
+export async function applyReferral(code: string) {
+  if (stubMode) throw new Error('Server not configured');
+  await call('/referral/apply', { method: 'POST', body: JSON.stringify({ code }) });
+  await refreshMe();
+}
