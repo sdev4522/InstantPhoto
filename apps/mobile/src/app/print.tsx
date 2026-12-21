@@ -62,6 +62,7 @@ export default function PrintScreen() {
           r = await renderToFiles(isTest ? null : photo, isTest ? st.defaults.paper : s.paper, isTest ? 1 : s.count);
           if (!isTest) rememberLast(r);
         }
+        r = { ...r, kind: isTest ? 'test' : reprint ? 'reprint' : 'new', startedAt: s.startedAt };
         rendered.current = r;
         setHasSheet(true);
         if (!isTest && !canPrint(r.files.length)) return setPhase('quota');
@@ -89,7 +90,7 @@ export default function PrintScreen() {
       footer={
         <>
           {phase === 'done' && <Button size="lg" block onPress={newCustomer}>👤 {t.newCustomer}</Button>}
-          {(phase === 'done' || phase === 'failed') && <Button size="lg" variant="outline" block onPress={send}>🔁 {phase === 'done' ? t.reprint : t.retry}</Button>}
+          {(phase === 'done' || phase === 'failed') && <Button size="lg" variant="outline" block onPress={() => { if (phase === 'done' && rendered.current) rendered.current = { ...rendered.current, kind: 'reprint' }; send(); }}>🔁 {phase === 'done' ? t.reprint : t.retry}</Button>}
           {phase === 'quota' && <Button size="lg" block onPress={() => router.push('/plans')}>{t.plans}</Button>}
           {!busy && phase !== 'done' && <Button variant="ghost" block onPress={() => router.back()}>← {t.cancel}</Button>}
         </>

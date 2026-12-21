@@ -11,7 +11,7 @@ import { buildSheets, rasterise, type Photo } from './render';
 import { PAPERS, type PaperId } from './sheet';
 import { getState, setState, upsertJob, type PrintJob } from './store';
 
-export interface Rendered { files: string[]; paper: PaperId; count: number; landscape: boolean }
+export interface Rendered { files: string[]; paper: PaperId; count: number; landscape: boolean; kind?: PrintJob['kind']; startedAt?: number }
 
 export async function renderToFiles(photo: Photo | null, paper: PaperId, count: number): Promise<Rendered> {
   const { layout, pages } = buildSheets(photo, paper, count, getState().calib);
@@ -25,11 +25,13 @@ export async function renderToFiles(photo: Photo | null, paper: PaperId, count: 
 }
 
 export function newJob(r: Rendered, route: PrintJob['route']): PrintJob {
-  return { id: Crypto.randomUUID(), count: r.count, paper: r.paper, sheets: r.files.length, status: 'queued', route, at: Date.now() };
+  return { id: Crypto.randomUUID(), count: r.count, paper: r.paper, sheets: r.files.length, status: 'queued', route, at: Date.now(), kind: r.kind ?? 'new', startedAt: r.startedAt } as PrintJob & { startedAt?: number };
 }
 
 function finish(job: PrintJob, debit: boolean) {
-  upsertJob({ ...job, status: 'done', at: Date.now() });
+  const { startedAt, ...rest } = job as PrintJob & { startedAt?: number };
+  const now = Date.now();
+  upsertJob({ ...rest, status: 'done', at: now, ms: rest.kind === 'new' && startedAt ? now - startedAt : undefined });
   if (debit) debitLocal(job.sheets);
   syncPrints().catch(() => {});
 }

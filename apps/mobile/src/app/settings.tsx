@@ -82,6 +82,19 @@ export default function Settings() {
       </Enter>
 
       <Enter i={3}>
+        <Group title={t.business} footer={t.estimate(prefs.rate)}>
+          <View style={{ padding: 14, gap: 10 }}>
+            <T size="sm" muted>{t.rate}</T>
+            <SegmentedControl value={String(prefs.rate)} onValueChange={(v) => pref('rate', Number(v))}
+              options={[30, 40, 50, 60, 80, 100].map((r) => ({ value: String(r), label: `₹${r}` }))} />
+            <T size="sm" muted>{t.goal}</T>
+            <SegmentedControl value={String(prefs.goal)} onValueChange={(v) => pref('goal', Number(v))}
+              options={[10, 20, 30, 50].map((g) => ({ value: String(g), label: String(g) }))} />
+          </View>
+        </Group>
+      </Enter>
+
+      <Enter i={3}>
         <Group title={t.appSection}>
           <View style={{ padding: 14, gap: 10 }}>
             <T size="sm" muted>{t.language}</T>
