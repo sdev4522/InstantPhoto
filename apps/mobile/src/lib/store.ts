@@ -4,6 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import type { PaperId } from './sheet';
 import { IDENTITY, type Tone } from './autofix';
+import { LOOKS, type LookId } from './retouch';
 
 export type Lang = 'hi' | 'en';
 export type Bg = 'white' | 'blue' | 'normal';
@@ -42,7 +43,7 @@ export interface Persisted {
   lastSheetFiles: string[];
   lastMeta: { paper: PaperId; count: number; landscape: boolean } | null;
   profile: { name: string; email: string; shop: string; city: string; state: string };
-  prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean };
+  prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean; look: LookId };
   config: { free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown> };
 }
 
@@ -57,6 +58,8 @@ export interface Session {
   brightness: number; // -0.3 … 0.3
   contrast: number; // 0.7 … 1.5
   tone: Tone; // auto-fix result
+  look: LookId; // retouch/grade preset
+  smooth: number; // skin smoothing 0…MAX_SMOOTH
   zoom: number;
   count: number;
   paper: PaperId;
@@ -77,7 +80,7 @@ const initial: Persisted = {
   lastSheetFiles: [],
   lastMeta: null,
   profile: { name: '', email: '', shop: '', city: '', state: '' },
-  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true },
+  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true, look: 'bright' },
   config: { free_sheets: 20, prices: { basic: 99, pro: 199 }, min_app_version: '1.0.0', flags: {} },
 };
 
@@ -95,7 +98,7 @@ function load(): Persisted {
 let state: Persisted = load();
 const freshSession = (): Session => ({
   srcUri: null, srcW: 0, srcH: 0, face: null, fgUri: null,
-  bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1, tone: IDENTITY,
+  bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1, tone: IDENTITY, look: state.prefs.look, smooth: LOOKS[state.prefs.look].smooth,
   count: state.defaults.count, paper: state.defaults.paper,
 });
 let session: Session = freshSession();

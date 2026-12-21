@@ -75,6 +75,9 @@ export default function Settings() {
             <T size="sm" muted>{t.defaultCount}</T>
             <SegmentedControl value={String(defaults.count)} onValueChange={(v) => def({ count: Number(v) })}
               options={COUNTS.map((c) => ({ value: String(c), label: String(c) }))} />
+            <T size="sm" muted>{t.defaultLook}</T>
+            <SegmentedControl value={prefs.look} onValueChange={(v) => pref('look', v as Persisted['prefs']['look'])}
+              options={[{ value: 'natural', label: t.lookNatural }, { value: 'bright', label: t.lookBright }, { value: 'studio', label: t.lookStudio }, { value: 'off', label: t.lookOff }]} />
             <T size="sm" muted>{t.defaultBg}</T>
             <SegmentedControl value={defaults.bg} onValueChange={(v) => def({ bg: v as Bg })}
               options={[{ value: 'white', label: t.white }, { value: 'blue', label: t.blue }, { value: 'normal', label: t.normal }]} />

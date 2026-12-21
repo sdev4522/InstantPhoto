@@ -2,6 +2,14 @@ import { useStore } from './store';
 
 const hi = {
   appName: 'तुरंत फोटो',
+  look: 'लुक',
+  lookNatural: 'नेचुरल',
+  lookBright: 'ब्राइट',
+  lookStudio: 'स्टूडियो',
+  lookOff: 'बिना',
+  skin: 'स्किन स्मूथ (दाग-धब्बे)',
+  skinHint: 'पासपोर्ट के लिए हल्का रखें — ज़्यादा एडिट पर फोटो रिजेक्ट हो सकती है',
+  defaultLook: 'डिफ़ॉल्ट लुक',
   upTitle: 'अनलिमिटेड प्रिंट करो',
   upLow: (n: number) => `सिर्फ ${n} शीट बची!`,
   upCta: 'अपग्रेड',
@@ -182,6 +190,14 @@ type Dict = typeof hi;
 
 const en: Dict = {
   appName: 'Turant Photo',
+  look: 'Look',
+  lookNatural: 'Natural',
+  lookBright: 'Bright',
+  lookStudio: 'Studio',
+  lookOff: 'None',
+  skin: 'Skin smoothing (blemishes)',
+  skinHint: 'Keep it light for passports — heavy edits can get rejected',
+  defaultLook: 'Default look',
   upTitle: 'Print unlimited',
   upLow: (n: number) => `Only ${n} sheets left!`,
   upCta: 'Upgrade',

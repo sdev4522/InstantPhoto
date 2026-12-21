@@ -53,7 +53,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "eval:autofix": "npx -y tsx scripts/autofix-eval.ts"
+    "eval:autofix": "npx -y tsx scripts/autofix-eval.ts",
+    "preview:retouch": "npx -y tsx scripts/retouch-preview.ts"
   },
   "private": true
 }

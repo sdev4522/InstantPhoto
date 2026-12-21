@@ -1,9 +1,10 @@
 // One drawing path for preview and print: record a Skia Picture, show it in <Canvas> or rasterise at 300 DPI.
-import { Skia, ClipOp, type SkCanvas, type SkImage, type SkPicture } from '@shopify/react-native-skia';
+import { Skia, ClipOp, FilterMode, MipmapMode, TileMode, type SkCanvas, type SkImage, type SkPicture } from '@shopify/react-native-skia';
 
 import { cropForFace, GAP, layoutSheet, mmToPx, PRESETS, type PaperId, type Slot } from './sheet';
 import type { Bg, Session } from './store';
 import { IDENTITY, type Tone } from './autofix';
+import { LOOKS, RETOUCH_SKSL, retouchUniforms, type LookId } from './retouch';
 
 export const BG_COLORS: Record<Exclude<Bg, 'normal'>, string> = { white: '#FFFFFF', blue: '#4A90D9' };
 
@@ -22,6 +23,9 @@ export interface Photo {
   brightness: number;
   contrast: number;
   tone: Tone;
+  face: Session['face'];
+  look: LookId;
+  smooth: number;
 }
 
 export async function loadPhoto(s: Session): Promise<Photo> {
@@ -30,7 +34,7 @@ export async function loadPhoto(s: Session): Promise<Photo> {
   return {
     src, fg,
     crop: cropForFace(src.width(), src.height(), s.face, 'passport_in', s.zoom),
-    bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone,
+    bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone, face: s.face, look: s.look, smooth: s.smooth,
   };
 }
 
@@ -53,23 +57,50 @@ function colorFilter(brightness: number, contrast: number, tone: Tone = IDENTITY
 }
 
 /** Draw one passport photo into dest (canvas units). */
+let effect: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
+const retouchEffect = () => (effect === undefined ? (effect = Skia.RuntimeEffect.Make(RETOUCH_SKSL)) : effect);
+
+/** Draw one passport photo into dest (canvas units): bg fill → retouch shader (or plain colour-filter fallback). */
 export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: number; w: number; h: number }) {
   const rect = Skia.XYWHRect(dest.x, dest.y, dest.w, dest.h);
-  const srcRect = Skia.XYWHRect(p.crop.x, p.crop.y, p.crop.w, p.crop.h);
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  paint.setColorFilter(colorFilter(p.brightness, p.contrast, p.tone));
+  const img = p.bg !== 'normal' && p.fg ? p.fg : p.src;
   canvas.save();
   canvas.clipRect(rect, ClipOp.Intersect, true);
-  if (p.bg !== 'normal' && p.fg) {
+  if (img === p.fg) {
     const bgPaint = Skia.Paint();
-    bgPaint.setColor(Skia.Color(BG_COLORS[p.bg]));
+    bgPaint.setColor(Skia.Color(BG_COLORS[p.bg as Exclude<Bg, 'normal'>]));
     canvas.drawRect(rect, bgPaint);
-    canvas.drawImageRect(p.fg, srcRect, rect, paint);
+  }
+  const fx = retouchEffect();
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  if (fx) {
+    const k = dest.w / p.crop.w;
+    const m = Skia.Matrix().translate(dest.x, dest.y).scale(k, k).translate(-p.crop.x, -p.crop.y);
+    const child = img.makeShaderOptions(TileMode.Decal, TileMode.Decal, FilterMode.Linear, MipmapMode.Linear, m);
+    const f = p.face
+      ? { x: dest.x + (p.face.x - p.crop.x) * k, y: dest.y + (p.face.y - p.crop.y) * k, w: p.face.w * k, h: p.face.h * k }
+      : { x: dest.x + dest.w * 0.25, y: dest.y + dest.h * 0.2, w: dest.w * 0.5, h: dest.h * 0.45 };
+    const look = LOOKS[p.look];
+    paint.setShader(fx.makeShaderWithChildren(
+      retouchUniforms({ face: f, destW: dest.w, destH: dest.h, look, smooth: p.smooth, tone: p.tone, brightness: p.brightness, contrast: p.contrast }),
+      [child],
+    ));
+    canvas.drawRect(rect, paint);
   } else {
-    canvas.drawImageRect(p.src, srcRect, rect, paint);
+    paint.setColorFilter(colorFilter(p.brightness, p.contrast, p.tone));
+    canvas.drawImageRect(img, Skia.XYWHRect(p.crop.x, p.crop.y, p.crop.w, p.crop.h), rect, paint);
   }
   canvas.restore();
+}
+
+/** Retouch once at the exact print size, then stamp it N times (32-up A4 stays fast on CPU). */
+function renderedPhoto(p: Photo, w: number, h: number): SkImage | null {
+  const s = Skia.Surface.Make(w, h);
+  if (!s) return null;
+  drawPhoto(s.getCanvas(), p, { x: 0, y: 0, w, h });
+  s.flush();
+  return s.makeImageSnapshot();
 }
 
 export function photoPicture(p: Photo, w: number, h: number): SkPicture {
@@ -102,12 +133,16 @@ export function sheetPicture(photo: Photo | null, slots: Slot[], pageW: number, 
   box.setStyle(1);
   box.setStrokeWidth(3);
 
+  let stamp: SkImage | null = null;
+  if (photo && slots[0]) stamp = renderedPhoto(photo, Math.round(px(slots[0].w * k)), Math.round(px(slots[0].h * k)));
+
   for (const s of slots) {
     // Scale around page centre so calibration shrinks/grows evenly, then shift.
     const x = (s.x - pageW / 2) * k + pageW / 2 + calib.dx;
     const y = (s.y - pageH / 2) * k + pageH / 2 + calib.dy;
     const d = { x: px(x), y: px(y), w: px(s.w * k), h: px(s.h * k) };
-    if (photo) drawPhoto(c, photo, d);
+    if (stamp) c.drawImageRect(stamp, Skia.XYWHRect(0, 0, stamp.width(), stamp.height()), Skia.XYWHRect(d.x, d.y, d.w, d.h), Skia.Paint());
+    else if (photo) drawPhoto(c, photo, d);
     else c.drawRect(Skia.XYWHRect(d.x, d.y, d.w, d.h), box);
     // Thin cutting guide centred in the gap.
     const g = px((GAP / 2) * k);
