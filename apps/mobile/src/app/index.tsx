@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -6,13 +6,13 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Avatar } from '@/components/avatar';
 import { BRAND, GradientFill } from '@/components/gradient';
 import { Icon, type IconName } from '@/components/icons';
-import { Enter, PressScale, PulseDot, useCountUp } from '@/components/motion';
-import { Bars, Ring } from '@/components/ring';
+import { Enter, PressScale, PulseDot } from '@/components/motion';
+import { Ring } from '@/components/ring';
 import { ProPill, UpgradeCard } from '@/components/upgrade';
 import { Screen, T, Tile } from '@/components/screen';
 import { Spinner } from '@/components/ui/spinner';
 import { refreshMe } from '@/lib/api';
-import { businessStats, greeting } from '@/lib/business';
+import { greeting } from '@/lib/greeting';
 import { helperStatus } from '@/lib/helper';
 import { useT } from '@/lib/i18n';
 import { alpha, useKit } from '@/lib/kit';
@@ -26,7 +26,6 @@ import { usePrepare } from '@/lib/use-pick';
  *  3. The one primary action, biggest and highest-contrast
  *  4. Secondary actions side by side
  *  5. Our upsell (free plan): ROI in their own customers; turns urgent when sheets are low
- *  6. Business: money first (why they use the app), goal progress, 7-day trend
  *  7. Growth (referral) last — never in the way of serving a customer
  */
 export default function Home() {
@@ -38,14 +37,10 @@ export default function Home() {
   const pairing = useStore((s) => s.pairing);
   const plan = useStore((s) => s.plan);
   const jobs = useStore((s) => s.jobs);
-  const rate = useStore((s) => s.prefs.rate);
-  const goal = useStore((s) => s.prefs.goal);
   const code = useStore((s) => s.referralCode);
   const hasLast = useStore((s) => s.lastSheetFiles.length > 0);
   const [online, setOnline] = useState<boolean | null>(null);
   const { busy, pickGallery } = usePrepare();
-  const biz = useMemo(() => businessStats(jobs, rate), [jobs, rate]);
-  const earn = useCountUp(biz.earnings);
 
   useFocusEffect(useCallback(() => {
     let live = true;
@@ -141,39 +136,6 @@ export default function Home() {
       {/* 5. Our upsell: premium card, urgent styling when sheets run low */}
       <Enter i={i++}><UpgradeCard /></Enter>
 
-      {/* 6. Business */}
-      <Enter i={i++}>
-        <Tile onPress={() => router.push('/history')} style={{ gap: 16 }}>
-          <View style={s.row}>
-            <T muted size="sm" style={{ flex: 1, fontWeight: '700' }}>{t.bizToday}</T>
-            {biz.delta !== null && (
-              <View style={[s.chip, { backgroundColor: alpha(biz.delta >= 0 ? colors.success : colors.danger, 0.14) }]}>
-                <Text style={{ color: biz.delta >= 0 ? colors.success : colors.danger, fontWeight: '700', fontSize: 12 }}>{t.vsYesterday(biz.delta)}</Text>
-              </View>
-            )}
-          </View>
-          <View>
-            <Text style={[s.money, { color: colors.foreground }]}>₹{earn.toLocaleString('en-IN')}</Text>
-            <T muted size="xs">{t.estimate(rate)}</T>
-          </View>
-          <View style={[s.row, { gap: 8 }]}>
-            <Stat label={t.customers} value={String(biz.customers)} />
-            <Stat label={t.sheetsWord} value={String(biz.sheets)} />
-            <Stat label={t.avgTime} value={biz.avgSec !== null ? `${biz.avgSec}s` : '—'} />
-          </View>
-          <View style={{ gap: 6 }}>
-            <View style={[s.track, { backgroundColor: colors.muted }]}>
-              <View style={{ width: `${Math.min(100, (biz.customers / Math.max(goal, 1)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: colors.success }} />
-            </View>
-            <T muted size="xs">{t.goalLeft(goal - biz.customers)}</T>
-          </View>
-          <View style={{ gap: 6 }}>
-            <T muted size="xs" style={{ fontWeight: '700' }}>{t.last7}</T>
-            <Bars data={biz.week} color={BRAND.mid} muted={colors.muted} text={colors.mutedForeground} />
-          </View>
-        </Tile>
-      </Enter>
-
       {/* 7. Growth */}
       <Enter i={i++}>
         <Tile onPress={() => (code ? Share.share({ message: `TurantPhoto — passport photo 10 second me print. Code: ${code}` }) : router.push('/referral'))}
@@ -192,16 +154,6 @@ export default function Home() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  const { colors } = useKit();
-  return (
-    <View style={[s.stat, { backgroundColor: colors.muted }]}>
-      <Text style={{ color: colors.foreground, fontSize: 20, fontWeight: '800' }}>{value}</Text>
-      <Text style={{ color: colors.mutedForeground, fontSize: 11.5, fontWeight: '600' }} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8 },
@@ -217,9 +169,5 @@ const s = StyleSheet.create({
   quick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   iconTile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   nudge: { padding: 16, borderRadius: 20, borderWidth: 1 },
-  chip: { paddingHorizontal: 10, height: 26, borderRadius: 13, justifyContent: 'center' },
-  money: { fontSize: 42, fontWeight: '800', letterSpacing: -1.2 },
-  stat: { flex: 1, borderRadius: 14, paddingVertical: 10, alignItems: 'center', gap: 2 },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   code: { paddingHorizontal: 10, height: 32, borderRadius: 10, borderWidth: 1, justifyContent: 'center' },
 });

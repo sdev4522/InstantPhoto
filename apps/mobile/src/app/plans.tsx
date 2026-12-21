@@ -19,7 +19,7 @@ const GOLD = '#FBBF24';
 
 /*
  * Paywall built on: one clear default (Basic, "most popular"), Pro as the anchor,
- * price reframed per day, payback in the operator's OWN customers (uses their rate),
+ * price reframed per day,
  * honest "soon" tags for features not shipped yet, trust row, sticky CTA in thumb reach.
  */
 export default function Plans() {
@@ -31,7 +31,6 @@ export default function Plans() {
   const plan = useStore((s) => s.plan);
   const quota = useStore((s) => s.quota);
   const free = useStore((s) => s.config.free_sheets);
-  const rate = useStore((s) => s.prefs.rate);
   const [sel, setSel] = useState<PlanId>(plan === 'pro' ? 'pro' : 'basic');
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +43,6 @@ export default function Plans() {
     ] },
   };
   const cur = plans[sel];
-  const payback = Math.max(1, Math.ceil(cur.price / Math.max(rate, 1)));
   const onPlan = plan === sel;
 
   const buy = async () => {
@@ -93,12 +91,6 @@ export default function Plans() {
                 perDay={t.perDay(plans[id].price)} perMonth={t.perMonth} feats={plans[id].feats} soon={t.soon} onPress={() => setSel(id)} highlight={id === 'basic'} />
             </Enter>
           ))}
-
-          {/* ROI in the operator's own numbers */}
-          <Enter i={6} style={[s.roi, { backgroundColor: alpha(colors.success, 0.12), borderColor: alpha(colors.success, 0.35) }]}>
-            <Icon name="sparkles" size={18} color={colors.success} />
-            <Text style={{ color: colors.success, fontWeight: '700', flex: 1 }}>{t.roi(payback, rate)}</Text>
-          </Enter>
 
           {/* Comparison */}
           <Enter i={7}>

@@ -18,11 +18,9 @@ export function UpgradeCard() {
   const quota = useStore((s) => s.quota);
   const free = useStore((s) => s.config.free_sheets);
   const price = useStore((s) => s.config.prices.basic);
-  const rate = useStore((s) => s.prefs.rate);
   if (plan !== 'free') return null;
   const left = Math.max(0, quota);
   const low = left <= 5;
-  const payback = Math.max(1, Math.ceil(price / Math.max(rate, 1)));
   return (
     <PressScale onPress={() => router.push('/plans')} style={s.card} scaleTo={0.975} accessibilityLabel={t.upCta}>
       <GradientFill colors={low ? ['#78350F', '#B45309', '#F59E0B'] : ['#1E1B4B', '#3B0764', '#831843']} />
@@ -34,7 +32,7 @@ export function UpgradeCard() {
             <Text style={s.kicker}>{low ? t.upLow(left) : t.sheetsLeftLine(left)}</Text>
           </View>
           <Text style={s.title}>{t.upTitle}</Text>
-          <Text style={s.sub}>{t.upSub(payback)} · {t.upPer(price)}</Text>
+          <Text style={s.sub}>{t.fUnlimited} · {t.upPer(price)}</Text>
         </View>
       </View>
       <View style={s.btn}>

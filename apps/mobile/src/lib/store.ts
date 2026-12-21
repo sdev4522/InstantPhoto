@@ -16,10 +16,8 @@ export interface PrintJob {
   sheets: number;
   status: JobStatus;
   route: 'helper' | 'system' | 'gallery';
-  /** new = a paying customer; reprint/test don't count as business. */
+  /** new print, reprint, or free calibration test (tests are never charged). */
   kind?: 'new' | 'reprint' | 'test';
-  /** capture → printed, for the speed stat. */
-  ms?: number;
   error?: string;
   at: number;
   synced?: boolean;
@@ -44,7 +42,7 @@ export interface Persisted {
   lastSheetFiles: string[];
   lastMeta: { paper: PaperId; count: number; landscape: boolean } | null;
   profile: { name: string; email: string; shop: string; city: string; state: string };
-  prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean; rate: number; goal: number };
+  prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean };
   config: { free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown> };
 }
 
@@ -62,7 +60,6 @@ export interface Session {
   zoom: number;
   count: number;
   paper: PaperId;
-  startedAt: number;
 }
 
 const KEY = 'turant:v1';
@@ -80,7 +77,7 @@ const initial: Persisted = {
   lastSheetFiles: [],
   lastMeta: null,
   profile: { name: '', email: '', shop: '', city: '', state: '' },
-  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true, rate: 50, goal: 20 },
+  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true },
   config: { free_sheets: 20, prices: { basic: 99, pro: 199 }, min_app_version: '1.0.0', flags: {} },
 };
 
@@ -99,7 +96,7 @@ let state: Persisted = load();
 const freshSession = (): Session => ({
   srcUri: null, srcW: 0, srcH: 0, face: null, fgUri: null,
   bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1, tone: IDENTITY,
-  count: state.defaults.count, paper: state.defaults.paper, startedAt: Date.now(),
+  count: state.defaults.count, paper: state.defaults.paper,
 });
 let session: Session = freshSession();
 const subs = new Set<() => void>();

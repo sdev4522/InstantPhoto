@@ -63,7 +63,7 @@ export default function PrintScreen() {
           r = await renderToFiles(isTest ? null : photo, isTest ? st.defaults.paper : s.paper, isTest ? 1 : s.count);
           if (!isTest) rememberLast(r);
         }
-        r = { ...r, kind: isTest ? 'test' : reprint ? 'reprint' : 'new', startedAt: s.startedAt };
+        r = { ...r, kind: isTest ? 'test' : reprint ? 'reprint' : 'new' };
         rendered.current = r;
         setHasSheet(true);
         if (!isTest && !canPrint(r.files.length)) return setPhase('quota');
