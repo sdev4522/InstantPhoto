@@ -73,7 +73,7 @@ export function debitLocal(sheets: number) {
 
 export async function syncPrints() {
   if (stubMode) return;
-  const pending = getState().jobs.filter((j) => j.status === 'done' && !j.synced);
+  const pending = getState().jobs.filter((j) => j.status === 'done' && !j.synced && j.kind !== 'test'); // test sheets are free
   if (!pending.length) return;
   const r = await call<{ quota_balance: number }>('/prints/sync', {
     method: 'POST',
