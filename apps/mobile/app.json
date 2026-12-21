@@ -69,7 +69,8 @@
           "savePhotosPermission": "शीट गैलरी में सेव करने के लिए",
           "isAccessMediaLocationEnabled": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

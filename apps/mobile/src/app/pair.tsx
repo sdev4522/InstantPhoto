@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Device from 'expo-device';
 
 import { Screen, T } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { FloatingInput } from '@/components/ui/floating-input';
 import { toast } from '@/components/ui/toast';
-import { HELPER_PORT, helperPairCode, helperStatus, parsePairQr, PrinterError, TransportError } from '@/lib/helper';
+import { HELPER_PORT, helperPair, helperStatus, parsePairQr, PrinterError } from '@/lib/helper';
 import { useT } from '@/lib/i18n';
-import { setState, type Pairing } from '@/lib/store';
+import { activeProfile, getState, newProfile, saveProfile, setState } from '@/lib/store';
 
 const IP_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -17,7 +18,8 @@ export default function Pair() {
   const t = useT();
   const router = useRouter();
   const [perm, ask] = useCameraPermissions();
-  const [host, setHost] = useState('');
+  const params = useLocalSearchParams<{ host?: string }>();
+  const [host, setHost] = useState(params.host ?? '');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [kb, setKb] = useState(false);
@@ -36,20 +38,29 @@ export default function Pair() {
   const fail = (e: unknown) => {
     const msg = String((e as Error)?.message ?? e);
     if (e instanceof PrinterError && msg === 'BAD_CODE') return toast.error(t.pairBadCode);
+    if (e instanceof PrinterError && msg === 'HELPER_OUTDATED') return toast.error(t.perr.HELPER_OUTDATED);
     if (msg === 'TIMEOUT') return toast.error(t.pairFail, { description: t.pairTimeout });
     toast.error(t.pairFail, { description: msg });
   };
 
-  const tryPair = async (input: Pairing) => {
+  const tryPair = async (input: { host: string; port: number; pairing_token: string }) => {
     if (lock.current) return;
     lock.current = true; setBusy(true); Keyboard.dismiss();
     try {
-      // Manual pairing: the 6-digit code shown on the PC is exchanged for the long-lived token.
-      const p = /^\d{6}$/.test(input.token) ? await helperPairCode(input.host, input.token, input.port) : input;
+      // QR token or the 6-digit code shown on the PC → long-lived per-device token (revocable on the PC).
+      const st0 = getState();
+      const p = await helperPair(input, {
+        device_id: st0.deviceId, shop_id: st0.mobile ?? 'shop', device_name: Device.modelName ?? 'Phone',
+      });
       const st = await helperStatus(p, 4000);
-      if (!st?.ok) throw new TransportError('UNAUTHORIZED');
-      setState({ pairing: { ...p, printer: st.printer, helper_id: st.helper_id ?? p.helper_id } });
-      toast.success(t.paired, { description: st.printer });
+      setState({ pairing: { ...p, printer: st?.printer } });
+      // Profile for this Helper: reuse the default one if it is a Helper/unused profile, else add a new one.
+      const cur = activeProfile();
+      const prof = cur.route === 'helper' || (!cur.ipp && !cur.calibrated_at)
+        ? { ...cur, route: 'helper' as const, helper_id: p.helper_id, printer_name_windows: cur.printer_name_windows ?? st?.printer }
+        : newProfile({ name: st?.printer ?? 'PC Helper', route: 'helper', helper_id: p.helper_id, printer_name_windows: st?.printer });
+      saveProfile(prof, true);
+      toast.success(t.paired, { description: st?.printer });
       router.replace('/printers'); // next: choose which Windows printer is the photo printer
     } catch (e) {
       fail(e);
@@ -58,7 +69,7 @@ export default function Pair() {
   };
 
   const ready = IP_RE.test(host.trim()) && token.trim().length >= 6;
-  const submit = () => { lock.current = false; tryPair({ host: host.trim(), port: HELPER_PORT, token: token.trim() }); };
+  const submit = () => { lock.current = false; tryPair({ host: host.trim(), port: HELPER_PORT, pairing_token: token.trim() }); };
 
   return (
     <Screen title={t.printerPairing}

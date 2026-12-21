@@ -13,8 +13,8 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { helperPrinters, type HelperPrinter } from '@/lib/helper';
 import { useT } from '@/lib/i18n';
-import { DEFAULT_MARGIN, layoutSheet, type PaperId } from '@/lib/sheet';
-import { activeProfile, newProfile, saveProfile, setState, useStore, type PrinterProfile } from '@/lib/store';
+import { layoutSheet, type PaperId } from '@/lib/sheet';
+import { activeProfile, saveProfile, setState, useStore, withPaper, type PrinterProfile } from '@/lib/store';
 
 /** Printer profiles (printer-architecture.md §5): one per physical printer, ★ = default photo printer. */
 export default function Printers() {
@@ -36,7 +36,7 @@ export default function Printers() {
   }, [pairing]);
 
   const up = (patch: Partial<PrinterProfile>) => saveProfile({ ...p, ...patch });
-  const setPaper = (paper: PaperId) => up({ paper, outer_margin_mm: DEFAULT_MARGIN[paper] });
+  const setPaper = (paper: PaperId) => saveProfile(withPaper(p, paper)); // each paper keeps its own calibration
   const perSheet = layoutSheet(p.paper, 1, 'passport_in', p.outer_margin_mm).perSheet;
 
   return (
@@ -49,7 +49,7 @@ export default function Printers() {
               right={x.id !== defId ? <Button size="sm" variant="soft" pill onPress={() => setState({ profileId: x.id })}>★ {t.defaultPrinter}</Button> : undefined}
               onPress={() => setEditId(x.id)} />
           ))}
-          <Row icon="sparkles" tint="#10B981" title={t.addPrinter} onPress={() => { const n = newProfile({ name: `${t.printers} ${profiles.length + 1}` }); saveProfile(n); setEditId(n.id); }} />
+          <Row icon="sparkles" tint="#10B981" title={t.addPrinter} chevron onPress={() => router.push('/printer-setup')} />
         </Group>
       </Enter>
 
@@ -57,7 +57,8 @@ export default function Printers() {
 
       <Label>{t.route}</Label>
       <SegmentedControl value={p.route} onValueChange={(v) => up({ route: v as PrinterProfile['route'] })}
-        options={[{ value: 'helper', label: t.routeHelper }, { value: 'system', label: t.routeSystem }]} />
+        options={[...(p.ipp ? [{ value: 'ipp', label: t.routeIpp }] : []), { value: 'helper', label: t.routeHelper }, { value: 'system', label: t.routeSystem }]} />
+      {p.route === 'ipp' && p.ipp && <T muted size="sm">📶 {p.ipp.model} · {p.ipp.uri.replace(/^ipps?:\/\//, '').split('/')[0]}</T>}
 
       {p.route === 'helper' && <>
         <Label>{t.choosePrinter}</Label>
@@ -70,7 +71,7 @@ export default function Printers() {
             ))}
           </View>
         ) : (
-          <Button variant="soft" onPress={() => router.push('/pair')}>{pairing ? `${p.printer_name_windows ?? '—'}` : t.connectPrinter}</Button>
+          <Button variant="soft" onPress={() => router.push(pairing ? '/pair' : '/printer-setup')}>{pairing ? `${p.printer_name_windows ?? '—'}` : t.connectPrinter}</Button>
         )}
       </>}
 

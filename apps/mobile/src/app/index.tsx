@@ -13,14 +13,13 @@ import { Screen, T, Tile } from '@/components/screen';
 import { Spinner } from '@/components/ui/spinner';
 import { refreshMe } from '@/lib/api';
 import { greeting } from '@/lib/greeting';
-import { helperStatus, rediscover } from '@/lib/helper';
 import { flushQueue } from '@/lib/print-job';
+import { checkPrinter, type PrinterHealth } from '@/lib/printer-status';
 import { useT } from '@/lib/i18n';
 import { alpha, useKit } from '@/lib/kit';
-import { resetSession, useStore, setState } from '@/lib/store';
+import { resetSession, useStore } from '@/lib/store';
 import { usePrepare } from '@/lib/use-pick';
 
-let lastScan = 0;
 
 /*
  * Layout follows how a counter operator actually uses the phone:
@@ -42,33 +41,28 @@ export default function Home() {
   const jobs = useStore((s) => s.jobs);
   const code = useStore((s) => s.referralCode);
   const hasLast = useStore((s) => s.lastSheetFiles.length > 0);
-  const [online, setOnline] = useState<boolean | null>(null);
+  const [health, setHealth] = useState<PrinterHealth | null>(null);
+  const online = health?.state === 'ready';
   const { busy, pickGallery } = usePrepare();
 
   useFocusEffect(useCallback(() => {
     let live = true;
     refreshMe();
     const ping = async () => {
-      let st = pairing ? await helperStatus(pairing) : null;
-      // PC got a new IP? find it by token (throttled: once per minute while offline)
-      if (pairing && !st && Date.now() - lastScan > 60000) {
-        lastScan = Date.now();
-        const moved = await rediscover(pairing);
-        if (moved) { setState({ pairing: moved }); st = await helperStatus(moved); }
-      }
+      const h = await checkPrinter();
       if (!live) return;
-      setOnline(!!st?.ok);
-      if (st?.ok) flushQueue().catch(() => {}); // offline queue: send saved jobs as soon as the PC is back
+      setHealth(h);
+      if (h.state === 'ready') flushQueue().catch(() => {}); // offline queue: send saved jobs as soon as the printer is back
     };
     ping();
     const id = setInterval(ping, 8000);
     return () => { live = false; clearInterval(id); };
-  }, [pairing]));
+  }, [])); // checkPrinter() reads the live store on every ping
 
   const firstName = profile.name.trim().split(/\s+/)[0];
   const steps: { done: boolean; label: string; icon: IconName; href: Href }[] = [
     { done: !!profile.name.trim() && !!profile.shop.trim(), label: t.setupProfile, icon: 'user', href: '/profile' },
-    { done: !!pairing, label: t.setupPrinter, icon: 'printer', href: '/pair' },
+    { done: health ? health.state !== 'none' : !!pairing, label: t.setupPrinter, icon: 'printer', href: '/printer-setup' },
     { done: jobs.some((j) => j.kind === 'test' && j.status === 'done'), label: t.setupTest, icon: 'sparkles', href: '/calibration' },
   ];
   const doneN = steps.filter((s) => s.done).length;
@@ -83,10 +77,10 @@ export default function Home() {
         <View style={{ flex: 1 }}>
           <T muted size="sm">{greeting(lang)},</T>
           <Text numberOfLines={1} style={[s.name, { color: colors.foreground }]}>{firstName || t.appName}</Text>
-          <PressScale onPress={() => router.push(pairing ? '/settings' : '/pair')} style={[s.row, { gap: 6, marginTop: 4 }]} hitSlop={8}>
-            <PulseDot color={online ? colors.success : pairing ? colors.warning : colors.danger} live={!!online} />
+          <PressScale onPress={() => router.push(health?.state === 'none' ? '/printer-setup' : '/printers')} style={[s.row, { gap: 6, marginTop: 4 }]} hitSlop={8}>
+            <PulseDot color={online ? colors.success : health?.state === 'attention' ? colors.warning : colors.danger} live={online} />
             <Text numberOfLines={1} style={{ color: statusColor, fontSize: 13.5, fontWeight: '600', flexShrink: 1 }}>
-              {online ? `${pairing?.printer ?? t.printerReady}` : t.printerNotReady}{profile.shop ? ` · ${profile.shop}` : ''}
+              {online ? `${health?.label ?? t.printerReady}${health?.warn ? ' · ⚠️' : ''}` : health?.code ? t.perr[health.code] ?? t.printerNotReady : t.printerNotReady}{profile.shop ? ` · ${profile.shop}` : ''}
             </Text>
           </PressScale>
         </View>

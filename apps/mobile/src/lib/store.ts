@@ -1,5 +1,6 @@
 // Tiny persisted store (SQLite-backed kv) + useSyncExternalStore. No extra deps.
 import { useSyncExternalStore } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import Storage from 'expo-sqlite/kv-store';
 
 import { AUTO_CROP, DEFAULT_MARGIN, type ManualCrop, type PaperId } from './sheet';
@@ -8,8 +9,11 @@ import { ADJ_DEFAULT, LOOKS, type Adjust, type FaceStats, type LookId } from './
 
 export type Lang = 'hi' | 'en';
 export type Bg = 'white' | 'blue' | 'normal';
-/** queued → sending → printing → done | failed | held (printer waiting, e.g. paper out). */
-export type JobStatus = 'rendering' | 'queued' | 'sending' | 'printing' | 'held' | 'done' | 'failed';
+/**
+ * queued → sending → printing → done | failed | held (printer waiting, e.g. paper out)
+ * | unknown (sent, but the result could not be confirmed → ask the operator "Print aaya?", never auto-reprint).
+ */
+export type JobStatus = 'rendering' | 'queued' | 'sending' | 'printing' | 'held' | 'done' | 'failed' | 'unknown';
 
 export interface PrintJob {
   id: string;
@@ -17,7 +21,9 @@ export interface PrintJob {
   paper: PaperId;
   sheets: number;
   status: JobStatus;
-  route: 'helper' | 'system' | 'gallery';
+  route: 'ipp' | 'helper' | 'system' | 'gallery';
+  /** Printer-side job id (Route W). */
+  ippJobId?: number;
   /** new print, reprint, or free calibration test (tests are never charged). */
   kind?: 'new' | 'reprint' | 'test';
   error?: string; // error code (PAPER_OUT, JAM, OFFLINE, …) or message
@@ -33,12 +39,24 @@ export interface PrintJob {
   debit?: boolean;
 }
 
-/** One saved printer setup (printer-architecture.md §5). */
+export interface PaperCalib { scale_correction: number; offset_x_mm: number; offset_y_mm: number; calibrated_at: number | null }
+
+/** Cached IPP capabilities (Get-Printer-Attributes at setup). */
+export interface IppInfo { uri: string; uuid?: string; model: string; pdf: boolean; media: string[]; mediaTypes: string[]; mediaCol: boolean; scalingNone: boolean; qualities: number[]; color: boolean }
+
+/** One saved printer setup (printer-helper-final-architecture.md §6), common to every route. */
 export interface PrinterProfile {
   id: string;
   name: string;
-  route: 'helper' | 'system';
+  /** ipp = Wi-Fi printer straight from the phone; helper = PC Helper (USB); system = OS print dialog. */
+  route: 'ipp' | 'helper' | 'system';
+  ipp?: IppInfo;
+  helper_id?: string;
   printer_name_windows?: string;
+  /** Calibration of the paper that is NOT currently selected (switching paper swaps them). */
+  calib_by_paper?: Partial<Record<PaperId, PaperCalib>>;
+  /** Consecutive failed jobs → after 3 the app suggests re-running printer setup. */
+  fail_streak?: number;
   paper: PaperId;
   media: 'glossy' | 'matte' | 'plain';
   quality: 'high' | 'standard';
@@ -63,6 +81,8 @@ export interface Persisted {
   quota: number;
   plan: 'free' | 'basic' | 'pro';
   pairing: Pairing | null;
+  /** Stable per-install id sent at Helper pairing (device token is per device, revocable on the PC). */
+  deviceId: string;
   /** Printer profiles; profileId = default photo printer (★). */
   profiles: PrinterProfile[];
   profileId: string | null;
@@ -102,6 +122,7 @@ const initial: Persisted = {
   quota: 20,
   plan: 'free',
   pairing: null,
+  deviceId: '',
   profiles: [],
   profileId: null,
   defaults: { paper: '4x6', count: 8, bg: 'white' },
@@ -113,7 +134,25 @@ const initial: Persisted = {
   config: { free_sheets: 20, prices: { basic: 99, pro: 199 }, min_app_version: '1.0.0', flags: {} },
 };
 
+const TOKEN_KEY = 'turant.helperToken';
+const newDeviceId = () => `d_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+/** Helper device token lives in Keychain/Keystore, not in AsyncStorage (spec §5.1). */
+function withSecrets(p: Persisted): Persisted {
+  const deviceId = p.deviceId || newDeviceId();
+  if (!p.pairing) return { ...p, deviceId };
+  let token = p.pairing.token;
+  try {
+    if (token) SecureStore.setItem(TOKEN_KEY, token); // migrate a v1 plain token once
+    else token = SecureStore.getItem(TOKEN_KEY) ?? '';
+  } catch { /* keep in memory */ }
+  return { ...p, deviceId, pairing: { ...p.pairing, token } };
+}
+const forDisk = (s: Persisted) => (s.pairing ? { ...s, pairing: { ...s.pairing, token: '' } } : s);
+
 function load(): Persisted {
+  return withSecrets(loadRaw());
+}
+function loadRaw(): Persisted {
   try {
     const raw = Storage.getItemSync(KEY);
     if (!raw) return migrateProfiles(initial);
@@ -153,6 +192,18 @@ function migrateProfiles(p: Persisted & { calib?: { scale: number; dx: number; d
   return { ...rest, profiles: [prof], profileId: prof.id };
 }
 
+/** Calibration to use for a paper (profiles keep one set per paper). */
+export function calibFor(p: PrinterProfile, paper: PaperId): PaperCalib {
+  if (paper === p.paper) return p;
+  return p.calib_by_paper?.[paper] ?? { scale_correction: 1, offset_x_mm: 0, offset_y_mm: 0, calibrated_at: null };
+}
+/** Switch a profile's paper, parking the old paper's calibration and restoring the new one's. */
+export function withPaper(p: PrinterProfile, paper: PaperId): PrinterProfile {
+  if (paper === p.paper) return p;
+  const cur: PaperCalib = { scale_correction: p.scale_correction, offset_x_mm: p.offset_x_mm, offset_y_mm: p.offset_y_mm, calibrated_at: p.calibrated_at };
+  return { ...p, ...calibFor(p, paper), paper, outer_margin_mm: DEFAULT_MARGIN[paper], calib_by_paper: { ...p.calib_by_paper, [p.paper]: cur } };
+}
+
 export function activeProfile(s: Persisted = state): PrinterProfile {
   return s.profiles.find((x) => x.id === s.profileId) ?? s.profiles[0] ?? newProfile();
 }
@@ -176,8 +227,15 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 
 export function getState() { return state; }
 export function setState(patch: Partial<Persisted> | ((s: Persisted) => Partial<Persisted>)) {
+  const prevToken = state.pairing?.token;
   state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
-  Storage.setItemSync(KEY, JSON.stringify(state));
+  if (state.pairing?.token !== prevToken) {
+    try {
+      if (state.pairing?.token) SecureStore.setItem(TOKEN_KEY, state.pairing.token);
+      else SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+    } catch { /* secure storage unavailable: token stays in memory only */ }
+  }
+  Storage.setItemSync(KEY, JSON.stringify(forDisk(state)));
   emit();
 }
 export function useStore<T>(sel: (s: Persisted) => T): T {

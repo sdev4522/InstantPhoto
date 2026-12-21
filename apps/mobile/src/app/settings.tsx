@@ -59,8 +59,8 @@ export default function Settings() {
 
       <Enter i={1}>
         <Group title={t.printerPairing}>
-          <Row icon="printer" tint={pairing ? '#10B981' : '#EF4444'} title={pairing ? (pairing.printer ?? 'PC Helper') : t.connectPrinter}
-            subtitle={pairing ? `${pairing.host}:${pairing.port}` : t.printerOff} chevron onPress={() => router.push('/pair')} />
+          <Row icon="printer" tint={pairing || prof.route !== 'helper' ? '#10B981' : '#EF4444'} title={prof.route === 'ipp' ? t.routeIpp : pairing ? (pairing.printer ?? 'PC Helper') : t.connectPrinter}
+            subtitle={prof.route === 'ipp' && prof.ipp ? prof.ipp.model : pairing ? `${pairing.host}:${pairing.port}` : t.printerOff} chevron onPress={() => router.push('/printer-setup')} />
           {pairing && <Row icon="close" tint="#EF4444" title={t.unpair} onPress={() => setState({ pairing: null })} />}
           <Row icon="id" tint="#0EA5E9" title={t.printers} value={`★ ${prof.name}`} chevron onPress={() => router.push('/printers')} />
           <Row icon="sparkles" tint="#7C5CFF" title={t.calibration} value={prof.calibrated_at ? `${(prof.scale_correction * 100).toFixed(1)}%` : t.notCalibrated} chevron onPress={() => router.push('/calibration')} />

@@ -14,14 +14,14 @@ import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
 import { wipeFiles } from '@/lib/photo';
 import {
-  createJob, FREE_REPRINT_MS, printViaSystem, rememberLast, renderToFiles, reprintJob, resumeJob, runJob, saveToGallery, sharePdf,
+  confirmUnknown, createJob, FREE_REPRINT_MS, printViaSystem, rememberLast, renderToFiles, reprintJob, resumeJob, runJob, saveToGallery, sharePdf,
   type JobUpdate, type Rendered,
 } from '@/lib/print-job';
 import { layoutSheet } from '@/lib/sheet';
 import { activeProfile, getSession, getState, resetSession, type PrintJob } from '@/lib/store';
 import { clearPhotoCache, usePhoto } from '@/lib/use-photo';
 
-type Phase = 'rendering' | 'sending' | 'printing' | 'held' | 'done' | 'failed' | 'offline' | 'quota';
+type Phase = 'rendering' | 'sending' | 'printing' | 'held' | 'unknown' | 'done' | 'failed' | 'offline' | 'quota';
 
 export default function PrintScreen() {
   const t = useT();
@@ -47,10 +47,10 @@ export default function PrintScreen() {
     setCode('');
     try {
       const j = await fn();
-      if (j.status === 'held') { setCode(j.error ?? 'PAUSED'); setPhase('held'); } else setPhase('done');
+      if (j.status === 'held') { setCode(j.error ?? 'PAUSED'); setPhase('held'); } else if (j.status === 'unknown') setPhase('unknown'); else setPhase('done');
     } catch (e) {
       if (e instanceof PrinterError) { setCode(e.code); setPhase('failed'); }
-      else if (e instanceof TransportError) { setCode(String(e.message)); setPhase(e.message === 'HELPER_OFFLINE' ? 'offline' : 'failed'); }
+      else if (e instanceof TransportError) { setCode(String(e.message)); setPhase(e.message === 'OFFLINE' ? 'offline' : 'failed'); }
       else { setCode('UNKNOWN'); setPhase('failed'); }
     }
   };
@@ -112,8 +112,10 @@ export default function PrintScreen() {
 
   const busy = phase === 'rendering' || phase === 'sending' || phase === 'printing';
   const j = job();
-  const title = { rendering: t.rendering, sending: t.sending, printing: t.printing, held: t.held, done: t.printed, failed: t.failed, offline: t.printerOff, quota: t.quotaOut }[phase];
-  const help = phase === 'offline' ? t.helperOffline : code ? t.perr[code] ?? code : '';
+  const title = { rendering: t.rendering, sending: t.sending, printing: t.printing, held: t.held, unknown: t.unknownTitle, done: t.printed, failed: t.failed, offline: t.printerOff, quota: t.quotaOut }[phase];
+  const viaHelper = (j?.route ?? activeProfile().route) === 'helper';
+  const help = phase === 'unknown' ? t.unknownHint : phase === 'offline' ? (viaHelper ? t.helperOffline : t.perr.OFFLINE) : code ? t.perr[code] ?? code : '';
+  const streak = (getState().profiles.find((p) => p.id === j?.profileId)?.fail_streak ?? 0) >= 3;
 
   return (
     <Screen title={t.print} subtitle={isTest ? t.testSheet : t.step(3, 3)} step={isTest ? undefined : { n: 3, of: 3 }} back={!busy && phase !== 'done'}
@@ -121,6 +123,10 @@ export default function PrintScreen() {
         <>
           {phase === 'done' && !isTest && <Button size="lg" block onPress={newCustomer}>👤 {t.newCustomer}</Button>}
           {phase === 'done' && isTest && <Button size="lg" block onPress={() => router.back()}>{t.done}</Button>}
+          {phase === 'unknown' && <>
+            <Button size="lg" block onPress={() => { confirmUnknown(jobId!, true); setPhase('done'); }}>{t.yesPrinted}</Button>
+            <Button size="lg" variant="outline" block onPress={() => { confirmUnknown(jobId!, false); setCode('NOT_PRINTED'); setPhase('failed'); }}>{t.noPrinted}</Button>
+          </>}
           {phase === 'held' && <Button size="lg" block onPress={() => { setPhase('printing'); drive(() => resumeJob(jobId!, onUpdate)); }}>▶️ {t.resume}</Button>}
           {phase === 'offline' && <Button size="lg" block onPress={() => { setPhase('sending'); drive(() => runJob(jobId!, onUpdate)); }}>🔁 {t.retry}</Button>}
           {(phase === 'done' || phase === 'failed' || phase === 'held') && !!jobId && (
@@ -137,6 +143,7 @@ export default function PrintScreen() {
         {busy && <Progress variant="circular" size="lg" indeterminate />}
         {phase === 'done' && <><Confetti autoplay /><T size="xxl">✅</T></>}
         {phase === 'held' && <T size="xxl">⏸️</T>}
+        {phase === 'unknown' && <T size="xxl">❓</T>}
         <T size="xl" bold style={{ textAlign: 'center' }}>{title}</T>
         {!!help && (
           <Tile style={{ width: '100%', backgroundColor: phase === 'offline' ? colors.muted : colors.danger + '14' }}>
@@ -152,7 +159,7 @@ export default function PrintScreen() {
           <Button size="lg" variant="soft" block onPress={() => fallback(async () => { await printViaSystem(j); setPhase('done'); })}>🖨️ {t.systemPrint}</Button>
           <Button size="lg" variant="soft" block onPress={() => fallback(() => sharePdf(j.pdf!))}>📤 {t.sharePdf}</Button>
           {!!rendered && <Button size="lg" variant="outline" block onPress={() => fallback(() => saveToGallery(rendered), t.savedGallery)}>💾 {t.saveGallery}</Button>}
-          <Button variant="ghost" block onPress={() => router.push('/pair')}>{t.connectPrinter}</Button>
+          <Button variant={streak ? 'soft' : 'ghost'} block onPress={() => router.push('/printer-setup')}>{streak ? `⚠️ ${t.setupAgain}` : t.connectPrinter}</Button>
         </View>
       )}
     </Screen>

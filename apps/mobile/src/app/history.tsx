@@ -7,7 +7,7 @@ import { useT } from '@/lib/i18n';
 import { PAPERS } from '@/lib/sheet';
 import { useStore } from '@/lib/store';
 
-const TINT = { done: '#10B981', failed: '#EF4444', printing: '#F59E0B', queued: '#F59E0B', rendering: '#F59E0B', sending: '#F59E0B', held: '#F97316' } as const;
+const TINT = { done: '#10B981', failed: '#EF4444', printing: '#F59E0B', queued: '#F59E0B', rendering: '#F59E0B', sending: '#F59E0B', held: '#F97316', unknown: '#F97316' } as const;
 
 export default function History() {
   const t = useT();
