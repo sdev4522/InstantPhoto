@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppConfig;
 use App\Models\PrintJob;
 use App\Services\QuotaService;
 use App\Services\ReferralService;
@@ -218,7 +219,7 @@ class PrintController extends Controller
         if ($parent === null || $parent->printed_at === null || $job->printed_at === null) {
             return true;
         }
-        $minutes = (int) config('turantphoto.defaults.free_reprint_minutes', 10);
+        $minutes = AppConfig::getInt('free_reprint_minutes', 10);
         $diff = $parent->printed_at->diffInSeconds($job->printed_at, false);
 
         return ! ($diff >= 0 && $diff <= $minutes * 60);
