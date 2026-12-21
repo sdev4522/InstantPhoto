@@ -17,9 +17,9 @@ export type PhotoHint = 'ok' | 'noFace' | 'tooClose' | 'tooFar' | 'lowLight';
 /** Bake EXIF rotation and cap size (keeps 2 GB phones happy; 1600 px tall is > 900 px needed for 45 mm @ 300 DPI). */
 async function normalise(uri: string) {
   const ctx = ImageManipulator.manipulate(uri);
-  ctx.resize({ height: 1800 });
+  ctx.resize({ height: 2400 }); // plenty for 45 mm @ 300 DPI (531 px) even with zoom
   const ref = await ctx.renderAsync();
-  const out = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.95 });
+  const out = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 1 }); // near-lossless, no double-compression artefacts
   return out;
 }
 

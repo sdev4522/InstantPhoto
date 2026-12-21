@@ -1,4 +1,4 @@
-// Run: npx tsx scripts/retouch-preview.ts [in.png] → /tmp output path printed. Compiles the real SkSL with CanvasKit.
+// Run: npx tsx scripts/retouch-preview.ts [in.png] [out.png] [crop x,y,w,h] [face x,y,w,h in crop px] Compiles the real SkSL with CanvasKit.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { IDENTITY } from '../src/lib/autofix';
@@ -35,15 +35,17 @@ const out = process.argv[3] || '/tmp/retouch-preview.png';
     src = s.makeImageSnapshot();
   }
 
-  const sw = src.width(), sh = src.height();
-  const k = Math.min(W / sw, H / sh);
-  const mat = CK.Matrix.scaled(k, k);
-  const face = process.argv[2] ? null : { x: 85, y: 80, w: 130, h: 175 };
+  const num = (a?: string) => (a ? a.split(',').map(Number) : null);
+  const cr = num(process.argv[4]) ?? [0, 0, src.width(), src.height()];
+  const fa = num(process.argv[5]);
+  const k = Math.min(W / cr[2], H / cr[3]);
+  const mat = CK.Matrix.multiply(CK.Matrix.scaled(k, k), CK.Matrix.translated(-cr[0], -cr[1]));
+  const face = fa ? { x: fa[0] * k, y: fa[1] * k, w: fa[2] * k, h: fa[3] * k } : process.argv[2] ? null : { x: 85, y: 80, w: 130, h: 175 };
   const looks: LookId[] = ['off', 'natural', 'bright', 'studio'];
   const sheet = CK.MakeSurface(W * looks.length + 10 * (looks.length - 1), H)!;
   const sc = sheet.getCanvas(); sc.clear(CK.WHITE);
   looks.forEach((id, i) => {
-    const child = src.makeShaderOptions(CK.TileMode.Decal, CK.TileMode.Decal, CK.FilterMode.Linear, CK.MipmapMode.None, mat);
+    const child = src.makeShaderCubic(CK.TileMode.Decal, CK.TileMode.Decal, 0, 0.5, mat);
     const u = retouchUniforms({ face, destW: W, destH: H, look: LOOKS[id], smooth: LOOKS[id].smooth, tone: IDENTITY, brightness: 0, contrast: 1 });
     const sh2 = effect.makeShaderWithChildren(u, [child]);
     const paint = new CK.Paint(); paint.setShader(sh2);

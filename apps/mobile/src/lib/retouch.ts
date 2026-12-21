@@ -18,9 +18,9 @@ export interface Look { smooth: number; exposure: number; shadows: number; curve
 
 // Defaults tuned to "halka sa bright" while staying passport-natural (no heavy grading / plastic skin).
 export const LOOKS: Record<LookId, Look> = {
-  natural: { smooth: 0.35, exposure: 0.1, shadows: 0.3, curve: 0.06, warmth: 0.08, vibrance: 0.05, sharpen: 0.25 },
-  bright: { smooth: 0.5, exposure: 0.2, shadows: 0.45, curve: 0.1, warmth: 0.12, vibrance: 0.1, sharpen: 0.3 },
-  studio: { smooth: 0.55, exposure: 0.14, shadows: 0.35, curve: 0.2, warmth: 0.05, vibrance: 0.14, sharpen: 0.45 },
+  natural: { smooth: 0.25, exposure: 0.1, shadows: 0.3, curve: 0.06, warmth: 0.08, vibrance: 0.05, sharpen: 0.25 },
+  bright: { smooth: 0.35, exposure: 0.2, shadows: 0.45, curve: 0.1, warmth: 0.12, vibrance: 0.1, sharpen: 0.3 },
+  studio: { smooth: 0.45, exposure: 0.14, shadows: 0.35, curve: 0.2, warmth: 0.05, vibrance: 0.14, sharpen: 0.45 },
   off: { smooth: 0, exposure: 0, shadows: 0, curve: 0, warmth: 0, vibrance: 0, sharpen: 0 },
 };
 /** Passport-safe ceiling for skin smoothing (rejection risk above this). */
@@ -30,6 +30,8 @@ export const RETOUCH_SKSL = `
 uniform shader image;
 uniform float4 face;      // ellipse centre x,y and radii rx,ry (dest px)
 uniform float radius;     // smoothing radius (dest px)
+uniform float fine;       // fine-detail radius (dest px)
+uniform float texture;    // share of fine skin texture kept (0.6–1)
 uniform float smoothAmt;
 uniform float sharpenAmt;
 uniform float3 tMul;
@@ -69,10 +71,20 @@ half4 main(float2 p) {
   float region = 1.0 - smoothstep(0.8, 1.15, length(q));
   float mask = skinLike(c) * region;
 
-  // 2-4. 3 rings x 8 taps: bilateral sum (range-weighted) + plain average
-  float3 bsum = c; float bw = 1.0;
-  float3 asum = c; float aw = 1.0;
-  float3 nsum = c; float nw = 1.0;   // inner ring only: small-radius unsharp (no halos)
+  // 2-4. Frequency separation: fine detail (pores, hair, lashes) = c - near, always kept.
+  //      Only the low/mid band is smoothed. Local variance protects eyes, brows, lips, moustache.
+  float3 nsum = c; float nw = 1.0;
+  for (int k = 0; k < 8; k++) {
+    float ang = float(k) * 0.785398;
+    half4 n4 = image.eval(p + float2(cos(ang), sin(ang)) * fine);
+    if (n4.a > 0.5) { nsum += unp(n4); nw += 1.0; }
+  }
+  float3 near = nsum / nw;
+  float3 detail = c - near;
+
+  float3 bsum = near; float bw = 1.0;
+  float3 asum = near; float aw = 1.0;
+  float m1 = 0.0; float m2 = 0.0; float mn = 0.0;
   for (int ring = 1; ring <= 3; ring++) {
     float rr = radius * float(ring) / 3.0;
     float sw = exp(-float(ring * ring) / 4.5);
@@ -81,27 +93,28 @@ half4 main(float2 p) {
       half4 s4 = image.eval(p + float2(cos(ang), sin(ang)) * rr);
       if (s4.a < 0.5) continue;
       float3 s = unp(s4);
-      float d = luma(s) - l0;
-      float rw = exp(-(d * d) / 0.0162);        // range sigma ~0.09
-      float cw = skinLike(s);                   // don't pull non-skin colours into skin
+      float ls = luma(s);
+      float d = ls - luma(near);
+      float rw = exp(-(d * d) / 0.0072);        // range sigma ~0.06: real edges stay
+      float cw = skinLike(s);
       bsum += s * sw * rw * cw; bw += sw * rw * cw;
-      asum += s * sw; aw += sw;
+      asum += s * sw * cw; aw += sw * cw;
+      if (ring == 1) { m1 += ls; m2 += ls * ls; mn += 1.0; }
     }
   }
   float3 bil = bsum / bw;
   float3 avg = asum / aw;
+  float mu = m1 / max(mn, 1.0);
+  float var = m2 / max(mn, 1.0) - mu * mu;
+  float protect = 1.0 - smoothstep(0.0015, 0.006, var);   // eyes/lips/brows have high local variance
+  float m = mask * protect;
 
-  float3 o = mix(c, bil, clamp(smoothAmt * mask * 0.9, 0.0, 1.0));
-  float spot = luma(avg) - l0;                  // >0: pixel darker than surroundings
-  float blem = smoothstep(0.012, 0.05, spot) * (1.0 - smoothstep(0.2, 0.3, spot));
-  o = mix(o, mix(avg, bil, 0.3), clamp(blem * mask * smoothAmt * 2.2, 0.0, 1.0));
-  for (int k = 0; k < 4; k++) {
-    float2 o4 = k == 0 ? float2(1.2, 0.0) : k == 1 ? float2(-1.2, 0.0) : k == 2 ? float2(0.0, 1.2) : float2(0.0, -1.2);
-    half4 n4 = image.eval(p + o4);
-    if (n4.a > 0.5) { nsum += unp(n4); nw += 1.0; }
-  }
-  float3 near = nsum / nw;
-  o += clamp(c - near, -0.08, 0.08) * sharpenAmt * (1.0 - mask) * 1.6;
+  float3 o = mix(c, bil + detail * texture, clamp(smoothAmt * m, 0.0, 1.0));
+  float spot = luma(avg) - luma(near);                     // small darker blob vs surroundings
+  float blem = smoothstep(0.012, 0.045, spot) * (1.0 - smoothstep(0.09, 0.14, spot));
+  float protectB = 1.0 - smoothstep(0.005, 0.014, var);   // spots are low-variance vs eyes/lips/moustache
+  o = mix(o, avg + detail * 0.25, clamp(blem * mask * protectB * smoothAmt * 1.8, 0.0, 1.0));
+  o += clamp(detail, -0.06, 0.06) * sharpenAmt * (1.0 - mask) * 1.4;
   o = clamp(o, 0.0, 1.0);
 
   // 5. auto-fix tone (mirrors autofix.applyTonePx)
@@ -144,11 +157,11 @@ export function retouchUniforms(r: RetouchInput): number[] {
   const f = r.face ?? { x: r.destW * 0.25, y: r.destH * 0.2, w: r.destW * 0.5, h: r.destH * 0.45 };
   const cx = f.x + f.w / 2, cy = f.y + f.h * 0.55;            // include lower face/chin
   const rx = f.w * 0.62, ry = f.h * 0.78;                     // cheeks, forehead, chin
-  const radius = Math.max(2, f.w * 0.075);
+  const radius = Math.max(2, f.w * 0.06);
   const L = r.look, t = r.tone;
   return [
     cx, cy, rx, ry,
-    radius,
+    radius, Math.max(0.6, f.w * 0.012), 0.85,
     Math.min(MAX_SMOOTH, r.smooth),
     L.sharpen,
     ...t.mul, ...t.add, t.lift, t.sat,

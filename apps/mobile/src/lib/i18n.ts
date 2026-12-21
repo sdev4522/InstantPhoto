@@ -2,6 +2,8 @@ import { useStore } from './store';
 
 const hi = {
   appName: 'तुरंत फोटो',
+  holdCompare: 'दबाकर रखें: पहले vs बाद',
+  original: 'ओरिजिनल',
   look: 'लुक',
   lookNatural: 'नेचुरल',
   lookBright: 'ब्राइट',
@@ -190,6 +192,8 @@ type Dict = typeof hi;
 
 const en: Dict = {
   appName: 'Turant Photo',
+  holdCompare: 'Press & hold: before vs after',
+  original: 'Original',
   look: 'Look',
   lookNatural: 'Natural',
   lookBright: 'Bright',

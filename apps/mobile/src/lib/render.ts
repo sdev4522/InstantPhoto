@@ -1,5 +1,5 @@
 // One drawing path for preview and print: record a Skia Picture, show it in <Canvas> or rasterise at 300 DPI.
-import { Skia, ClipOp, FilterMode, MipmapMode, TileMode, type SkCanvas, type SkImage, type SkPicture } from '@shopify/react-native-skia';
+import { Skia, ClipOp, TileMode, type SkCanvas, type SkImage, type SkPicture } from '@shopify/react-native-skia';
 
 import { cropForFace, GAP, layoutSheet, mmToPx, PRESETS, type PaperId, type Slot } from './sheet';
 import type { Bg, Session } from './store';
@@ -77,7 +77,8 @@ export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: numb
   if (fx) {
     const k = dest.w / p.crop.w;
     const m = Skia.Matrix().translate(dest.x, dest.y).scale(k, k).translate(-p.crop.x, -p.crop.y);
-    const child = img.makeShaderOptions(TileMode.Decal, TileMode.Decal, FilterMode.Linear, MipmapMode.Linear, m);
+    // Catmull-Rom cubic: crisp downscale (linear+mipmaps looked soft).
+    const child = img.makeShaderCubic(TileMode.Decal, TileMode.Decal, 0, 0.5, m);
     const f = p.face
       ? { x: dest.x + (p.face.x - p.crop.x) * k, y: dest.y + (p.face.y - p.crop.y) * k, w: p.face.w * k, h: p.face.h * k }
       : { x: dest.x + dest.w * 0.25, y: dest.y + dest.h * 0.2, w: dest.w * 0.5, h: dest.h * 0.45 };

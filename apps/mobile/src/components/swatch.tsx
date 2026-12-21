@@ -18,22 +18,24 @@ export function OptionRow<V extends string>({ options, value, onChange }: {
 
 function Option({ label, fill, caption, active, onPress }: { label: string; fill?: string; caption?: string; active: boolean; onPress: () => void }) {
   const { colors } = useKit();
-  const ring = useAnimatedStyle(() => ({ borderColor: active ? colors.primary : colors.border, transform: [{ scale: withSpring(active ? 1 : 0.97) }] }));
+  const ring = useAnimatedStyle(() => ({ borderColor: active ? ACCENT : colors.border, transform: [{ scale: withSpring(active ? 1 : 0.97) }] }));
   return (
     <PressScale onPress={onPress} style={{ flex: 1 }} accessibilityState={{ selected: active }}>
       <Animated.View style={[s.opt, { backgroundColor: colors.card }, ring]}>
         {fill !== undefined && (
           <View style={[s.dot, { backgroundColor: fill, borderColor: colors.border }]}>
-            {fill === 'transparent' && <Text style={{ fontSize: 16 }}>🧑</Text>}
+            {fill === 'transparent' && <Icon name="image" size={16} color={colors.mutedForeground} />}
           </View>
         )}
-        <Text style={{ color: colors.foreground, fontWeight: '800', fontSize: fill !== undefined ? 14 : 22 }}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: colors.foreground, fontWeight: '700', fontSize: fill !== undefined ? 14 : 18, paddingHorizontal: 6 }}>{label}</Text>
         {!!caption && <Text style={{ color: colors.mutedForeground, fontSize: 11.5 }}>{caption}</Text>}
-        {active && <View style={[s.check, { backgroundColor: colors.primary }]}><Icon name="check" size={11} stroke={3.5} /></View>}
+        {active && <View style={[s.check, { backgroundColor: ACCENT }]}><Icon name="check" size={11} stroke={3.5} color="#fff" /></View>}
       </Animated.View>
     </PressScale>
   );
 }
+
+const ACCENT = '#E11D48';
 
 const s = StyleSheet.create({
   opt: { borderRadius: 18, borderWidth: 2, paddingVertical: 14, alignItems: 'center', gap: 6 },
