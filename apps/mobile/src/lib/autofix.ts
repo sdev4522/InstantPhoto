@@ -85,7 +85,7 @@ export function analyze(px: Uint8Array | Float32Array | number[], w: number, h: 
   let lift = 0;
   // Only clearly under/over-exposed faces move, and only part-way: dark skin stays dark skin.
   // Dim scene (levels had to boost) = proven underexposure → aim higher. Well-lit scene → only rescue very dark faces.
-  const low = k > DIM_K ? FACE_LOW_DIM : FACE_LOW;
+  const low = p_hi < HI_MIN || k > DIM_K && lo === 0 ? FACE_LOW_DIM : FACE_LOW;
   if (m < low) lift = ((low - m) * LIFT_GAIN) / Math.max(Math.pow(m, 1 / 2.2) - m, 1e-3);
   else if (m > FACE_HIGH) lift = -((m - FACE_HIGH) * LIFT_GAIN) / Math.max(m - Math.pow(m, 2.2), 1e-3);
   lift = clamp(lift, -0.85, 0.85);
