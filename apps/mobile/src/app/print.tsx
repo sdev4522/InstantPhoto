@@ -6,6 +6,7 @@ import * as Sharing from 'expo-sharing';
 import { Screen, T } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Confetti } from '@/components/ui/confetti';
+import { UpgradeCard } from '@/components/upgrade';
 import { Progress } from '@/components/ui/progress';
 import { toast } from '@/components/ui/toast';
 import { canPrint } from '@/lib/api';
@@ -102,6 +103,7 @@ export default function PrintScreen() {
         <T size="xl" bold style={{ textAlign: 'center' }}>
           {{ rendering: t.rendering, printing: t.printing, done: t.printed, failed: t.failed, offline: t.printerOff, quota: t.quotaOut }[phase]}
         </T>
+        {phase === 'done' && !isTest && <View style={{ width: '100%' }}><UpgradeCard /></View>}
         {!!err && <T style={{ color: colors.danger, textAlign: 'center' }}>{err}</T>}
         {phase === 'offline' && <T muted style={{ textAlign: 'center' }}>{t.helperOffline}</T>}
       </View>

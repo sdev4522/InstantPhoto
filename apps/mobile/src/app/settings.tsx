@@ -8,6 +8,7 @@ import { Group, Row } from '@/components/group';
 import { Icon } from '@/components/icons';
 import { Enter, PressScale } from '@/components/motion';
 import { Screen, T } from '@/components/screen';
+import { UpgradeCard } from '@/components/upgrade';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { Dialog } from '@/components/ui/dialog';
@@ -53,6 +54,8 @@ export default function Settings() {
           <Icon name="chevron" size={20} color={colors.mutedForeground} />
         </PressScale>
       </Enter>
+
+      <Enter i={1}><UpgradeCard /></Enter>
 
       <Enter i={1}>
         <Group title={t.printerPairing}>

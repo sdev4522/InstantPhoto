@@ -8,6 +8,7 @@ import { BRAND, GradientFill } from '@/components/gradient';
 import { Icon, type IconName } from '@/components/icons';
 import { Enter, PressScale, PulseDot, useCountUp } from '@/components/motion';
 import { Bars, Ring } from '@/components/ring';
+import { ProPill, UpgradeCard } from '@/components/upgrade';
 import { Screen, T, Tile } from '@/components/screen';
 import { Spinner } from '@/components/ui/spinner';
 import { refreshMe } from '@/lib/api';
@@ -24,7 +25,7 @@ import { usePrepare } from '@/lib/use-pick';
  *  2. Setup checklist only until done (endowed progress, then it disappears)
  *  3. The one primary action, biggest and highest-contrast
  *  4. Secondary actions side by side
- *  5. Loss-aversion nudge only when sheets are about to run out
+ *  5. Our upsell (free plan): ROI in their own customers; turns urgent when sheets are low
  *  6. Business: money first (why they use the app), goal progress, 7-day trend
  *  7. Growth (referral) last — never in the way of serving a customer
  */
@@ -35,9 +36,6 @@ export default function Home() {
   const lang = useStore((s) => s.lang);
   const profile = useStore((s) => s.profile);
   const pairing = useStore((s) => s.pairing);
-  const quota = useStore((s) => s.quota);
-  const free = useStore((s) => s.config.free_sheets);
-  const basicPrice = useStore((s) => s.config.prices.basic);
   const plan = useStore((s) => s.plan);
   const jobs = useStore((s) => s.jobs);
   const rate = useStore((s) => s.prefs.rate);
@@ -48,7 +46,6 @@ export default function Home() {
   const { busy, pickGallery } = usePrepare();
   const biz = useMemo(() => businessStats(jobs, rate), [jobs, rate]);
   const earn = useCountUp(biz.earnings);
-  const left = Math.max(0, quota);
 
   useFocusEffect(useCallback(() => {
     let live = true;
@@ -84,9 +81,12 @@ export default function Home() {
             </Text>
           </PressScale>
         </View>
-        <PressScale onPress={() => router.push('/settings')} accessibilityLabel={t.settings} style={[s.avatarRing, { borderColor: alpha(BRAND.mid, 0.5) }]}>
-          <Avatar name={profile.name} size={48} />
-        </PressScale>
+        <View style={[s.row, { gap: 10 }]}>
+          <ProPill />
+          <PressScale onPress={() => router.push('/settings')} accessibilityLabel={t.settings} style={[s.avatarRing, { borderColor: plan === 'free' ? alpha(BRAND.mid, 0.5) : '#FBBF24' }]}>
+            <Avatar name={profile.name} size={48} />
+          </PressScale>
+        </View>
       </Enter>
 
       {/* 2. Setup checklist (only until complete) */}
@@ -138,19 +138,8 @@ export default function Home() {
         </Tile>
       </Enter>
 
-      {/* 5. Loss aversion: only when it matters */}
-      {plan === 'free' && left <= 5 && (
-        <Enter i={i++}>
-          <PressScale onPress={() => router.push('/plans')} style={[s.row, s.nudge, { backgroundColor: alpha(colors.warning, 0.12), borderColor: alpha(colors.warning, 0.4) }]}>
-            <Icon name="bolt" color={colors.warning} />
-            <View style={{ flex: 1 }}>
-              <T bold color={colors.warning}>{t.lowSheets(left)}</T>
-              <T size="sm" muted>{t.lowSheetsCta(basicPrice)}</T>
-            </View>
-            <Icon name="chevron" color={colors.warning} />
-          </PressScale>
-        </Enter>
-      )}
+      {/* 5. Our upsell: premium card, urgent styling when sheets run low */}
+      <Enter i={i++}><UpgradeCard /></Enter>
 
       {/* 6. Business */}
       <Enter i={i++}>
@@ -184,17 +173,6 @@ export default function Home() {
           </View>
         </Tile>
       </Enter>
-
-      {/* Sheets left (free plan only) */}
-      {plan === 'free' && left > 5 && (
-        <Enter i={i++}>
-          <Tile onPress={() => router.push('/plans')} style={[s.row, { gap: 14 }]}>
-            <Ring value={left} max={Math.max(free, left)} color={BRAND.mid} track={colors.muted} label={String(left)} />
-            <View style={{ flex: 1 }}><T bold>{left} {t.sheetsLeftShort}</T><T muted size="sm">{t.lowSheetsCta(basicPrice)}</T></View>
-            <Icon name="chevron" color={colors.mutedForeground} />
-          </Tile>
-        </Enter>
-      )}
 
       {/* 7. Growth */}
       <Enter i={i++}>

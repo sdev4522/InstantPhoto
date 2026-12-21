@@ -95,6 +95,13 @@ export async function saveProfile(p: Persisted['profile']) {
   } catch { return { synced: false }; }
 }
 
+/** Phase 4 wires Play Billing / Razorpay here. Today: creates the server order (AGY stub driver) so intent is tracked. */
+export async function startUpgrade(plan: 'basic' | 'pro') {
+  if (stubMode) return { ok: false as const };
+  await call('/subscription/create', { method: 'POST', body: JSON.stringify({ plan, method: 'play_store' }) });
+  return { ok: true as const };
+}
+
 export async function logoutServer() {
   if (!stubMode) await call('/auth/logout', { method: 'POST' }).catch(() => {});
   setState({ token: null });
