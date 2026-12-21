@@ -104,3 +104,21 @@ export function cropForFace(
   const y = Math.min(Math.max(top, 0), imgH - ch);
   return { x, y, w: cw, h: ch };
 }
+
+/** Operator crop on top of the auto (face) crop: zoom ≥ 0.6, dx/dy = centre shift as a share of the crop size. */
+export interface ManualCrop { zoom: number; dx: number; dy: number }
+export const AUTO_CROP: ManualCrop = { zoom: 1, dx: 0, dy: 0 };
+
+export function applyCrop(imgW: number, imgH: number, auto: { x: number; y: number; w: number; h: number }, m: ManualCrop) {
+  const aspect = auto.w / auto.h;
+  let h = auto.h / m.zoom, w = h * aspect;
+  if (w > imgW) { w = imgW; h = w / aspect; }
+  if (h > imgH) { h = imgH; w = h * aspect; }
+  const cx = auto.x + auto.w / 2 + m.dx * auto.w, cy = auto.y + auto.h / 2 + m.dy * auto.h;
+  return { x: Math.min(Math.max(cx - w / 2, 0), imgW - w), y: Math.min(Math.max(cy - h / 2, 0), imgH - h), w, h };
+}
+
+/** Crop actually used for a session (auto face crop + manual adjustments). */
+export function sessionCrop(imgW: number, imgH: number, face: { x: number; y: number; w: number; h: number } | null, m: ManualCrop) {
+  return applyCrop(imgW, imgH, cropForFace(imgW, imgH, face, 'passport_in'), m);
+}

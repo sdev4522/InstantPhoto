@@ -1,8 +1,8 @@
 // Run: npx tsx scripts/retouch-preview.ts [in.png] [out.png] [crop x,y,w,h] [face x,y,w,h in crop px] Compiles the real SkSL with CanvasKit.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { IDENTITY } from '../src/lib/autofix';
-import { LOOKS, RETOUCH_SKSL, retouchUniforms, type LookId } from '../src/lib/retouch';
+import { faceQuality, IDENTITY } from '../src/lib/autofix';
+import { ADJ_DEFAULT, RETOUCH_SKSL, resolve, retouchUniforms, type FaceStats, type LookId } from '../src/lib/retouch';
 
 const require = createRequire(import.meta.url);
 const CanvasKitInit = require('canvaskit-wasm/bin/full/canvaskit.js');
@@ -41,12 +41,40 @@ const out = process.argv[3] || '/tmp/retouch-preview.png';
   const k = Math.min(W / cr[2], H / cr[3]);
   const mat = CK.Matrix.multiply(CK.Matrix.scaled(k, k), CK.Matrix.translated(-cr[0], -cr[1]));
   const face = fa ? { x: fa[0] * k, y: fa[1] * k, w: fa[2] * k, h: fa[3] * k } : process.argv[2] ? null : { x: 85, y: 80, w: 130, h: 175 };
-  const looks: LookId[] = ['off', 'natural', 'bright', 'studio'];
-  const sheet = CK.MakeSurface(W * looks.length + 10 * (looks.length - 1), H)!;
+  // Optional degradation to test lighting: argv[6] = dark | side | darkside
+  const deg = process.argv[6] ?? '';
+  if (deg) {
+    const d = CK.MakeSurface(src.width(), src.height())!;
+    const dc = d.getCanvas();
+    dc.drawImage(src, 0, 0);
+    const shade = new CK.Paint();
+    if (deg.includes('dark')) { shade.setColor(CK.Color(0, 0, 0, 0.42)); dc.drawRect(CK.XYWHRect(0, 0, src.width(), src.height()), shade); }
+    if (deg.includes('side')) {
+      const g = new CK.Paint();
+      const fx = cr[0] + (fa ? fa[0] + fa[2] / 2 : cr[2] / 2);
+      g.setShader(CK.Shader.MakeLinearGradient([fx + cr[2] * 0.25, 0], [fx - cr[2] * 0.15, 0], [CK.Color(0, 0, 0, 0.5), CK.Color(0, 0, 0, 0)], null, CK.TileMode.Clamp));
+      dc.drawRect(CK.XYWHRect(0, 0, src.width(), src.height()), g);
+    }
+    src = d.makeImageSnapshot();
+  }
+  // Face stats exactly like the app (face box sampled at 120×150)
+  let stats: FaceStats | null = null;
+  if (face) {
+    const fs = CK.MakeSurface(120, 150)!;
+    const fsrc = { x: cr[0] + face.x / k, y: cr[1] + face.y / k, w: face.w / k, h: face.h / k };
+    fs.getCanvas().drawImageRect(src, CK.XYWHRect(fsrc.x, fsrc.y, fsrc.w, fsrc.h), CK.XYWHRect(0, 0, 120, 150), new CK.Paint());
+    const px = fs.makeImageSnapshot().readPixels(0, 0, { width: 120, height: 150, colorType: CK.ColorType.RGBA_8888, alphaType: CK.AlphaType.Unpremul, colorSpace: CK.ColorSpace.SRGB }) as Uint8Array;
+    const q = faceQuality(px, 120, 150);
+    console.log('faceQuality', JSON.stringify(q));
+    stats = { L: q.L, side: q.side };
+    console.log('resolved studio', JSON.stringify(resolve('studio', ADJ_DEFAULT, stats), (key, v) => (key === 'look' ? undefined : v)));
+  }
+  const cols: [LookId, boolean][] = [['normal', false], ['studio', false], ['bright', false], ['studio', true]];
+  const sheet = CK.MakeSurface(W * cols.length + 10 * (cols.length - 1), H)!;
   const sc = sheet.getCanvas(); sc.clear(CK.WHITE);
-  looks.forEach((id, i) => {
+  cols.forEach(([id, exp], i) => {
     const child = src.makeShaderCubic(CK.TileMode.Decal, CK.TileMode.Decal, 0, 0.5, mat);
-    const u = retouchUniforms({ face, destW: W, destH: H, look: LOOKS[id], smooth: LOOKS[id].smooth, tone: IDENTITY, brightness: 0, contrast: 1 });
+    const u = retouchUniforms({ face, destW: W, destH: H, look: id, adj: ADJ_DEFAULT, stats, tone: IDENTITY, exportMode: exp });
     const sh2 = effect.makeShaderWithChildren(u, [child]);
     const paint = new CK.Paint(); paint.setShader(sh2);
     sc.save(); sc.translate(i * (W + 10), 0); sc.drawRect(CK.XYWHRect(0, 0, W, H), paint); sc.restore();

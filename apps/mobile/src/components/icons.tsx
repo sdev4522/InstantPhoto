@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'camera' | 'image' | 'printer' | 'settings' | 'refresh' | 'gift' | 'back' | 'shield' | 'sparkles' | 'copy' | 'check' | 'chevron' | 'bolt' | 'user' | 'flip' | 'close' | 'crown' | 'infinity' | 'id' | 'lock' | 'card';
+export type IconName = 'camera' | 'image' | 'printer' | 'settings' | 'refresh' | 'gift' | 'back' | 'shield' | 'sparkles' | 'copy' | 'check' | 'chevron' | 'bolt' | 'user' | 'flip' | 'close' | 'crown' | 'infinity' | 'id' | 'lock' | 'card' | 'crop';
 
 const P: Record<IconName, React.ReactNode> = {
   camera: <><Path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5z" /><Circle cx="12" cy="13" r="3.5" /></>,
@@ -15,6 +15,7 @@ const P: Record<IconName, React.ReactNode> = {
   sparkles: <><Path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 9.9A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z" /></>,
   copy: <><Rect x="8" y="8" width="14" height="14" rx="2" /><Path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2" /></>,
   check: <Path d="M20 6 9 17l-5-5" />,
+  crop: <><Path d="M6 2v14a2 2 0 0 0 2 2h14" /><Path d="M18 22V8a2 2 0 0 0-2-2H2" /></>,
   bolt: <Path d="M4 14a1 1 0 0 1-.8-1.6l9.9-10.2a.5.5 0 0 1 .9.5l-1.9 6A1 1 0 0 0 13 10h7a1 1 0 0 1 .8 1.6l-9.9 10.2a.5.5 0 0 1-.9-.5l1.9-6A1 1 0 0 0 11 14z" />,
   user: <><Circle cx="12" cy="8" r="5" /><Path d="M20 21a8 8 0 0 0-16 0" /></>,
   flip: <><Path d="M20 7h-9M14 17H5" /><Circle cx="17" cy="17" r="3" /><Circle cx="7" cy="7" r="3" /></>,

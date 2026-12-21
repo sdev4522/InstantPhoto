@@ -11,7 +11,7 @@ export function usePrepare() {
   const t = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const hintText: Record<Exclude<PhotoHint, 'ok'>, string> = { noFace: t.noFace, tooClose: t.tooClose, tooFar: t.tooFar, lowLight: t.lowLight };
+  const hintText: Record<Exclude<PhotoHint, 'ok'>, string> = { noFace: t.noFace, tooClose: t.tooClose, tooFar: t.tooFar, lowLight: t.lowLight, manyFaces: t.manyFaces, shine: t.shine, blurry: t.blurry, smallPhoto: t.smallPhoto };
 
   const run = async (uri: string, replace = false) => {
     setBusy(true);

@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated'
 
 import { useKit } from '@/lib/kit';
 import { photoPicture, type Photo } from '@/lib/render';
-import { LOOKS, type LookId } from '@/lib/retouch';
+import type { LookId } from '@/lib/retouch';
 import { PressScale } from './motion';
 
 const TW = 70, TH = 90;
@@ -13,7 +13,7 @@ const ACCENT = '#E11D48';
 
 /** iPhone-Photos-style filter strip: every look rendered live on the customer's own photo. */
 export function LookPicker({ photo, value, labels, onChange }: { photo: Photo | null; value: LookId; labels: Record<LookId, string>; onChange: (v: LookId) => void }) {
-  const ids: LookId[] = ['off', 'natural', 'bright', 'studio'];
+  const ids: LookId[] = ['normal', 'studio', 'bright'];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 4 }}>
       {ids.map((id) => <Thumb key={id} id={id} photo={photo} label={labels[id]} active={id === value} onPress={() => onChange(id)} />)}
@@ -23,7 +23,7 @@ export function LookPicker({ photo, value, labels, onChange }: { photo: Photo | 
 
 function Thumb({ id, photo, label, active, onPress }: { id: LookId; photo: Photo | null; label: string; active: boolean; onPress: () => void }) {
   const { colors } = useKit();
-  const pic = useMemo(() => (photo ? photoPicture({ ...photo, look: id, smooth: LOOKS[id].smooth }, TW, TH) : null), [photo, id]);
+  const pic = useMemo(() => (photo ? photoPicture({ ...photo, look: id, adj: { ...photo.adj, skin: -1 } }, TW, TH) : null), [photo, id]);
   const ring = useAnimatedStyle(() => ({ borderColor: active ? ACCENT : 'transparent', transform: [{ scale: withSpring(active ? 1 : 0.94) }] }));
   return (
     <PressScale onPress={onPress} accessibilityState={{ selected: active }} accessibilityLabel={label} style={{ alignItems: 'center', gap: 6 }}>

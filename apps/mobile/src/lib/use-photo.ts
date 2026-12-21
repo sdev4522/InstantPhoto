@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SkImage } from '@shopify/react-native-skia';
 
-import { loadImage, type Photo } from './render';
-import { cropForFace } from './sheet';
+import { loadImage, toPhoto, type Photo } from './render';
 import { useSession } from './store';
 
 let cache: { key: string; src: SkImage; fg: SkImage | null } | null = null;
@@ -26,14 +25,7 @@ export function usePhoto(): Photo | null {
     return () => { live = false; };
   }, [key, s.srcUri, s.fgUri]);
 
-  return useMemo(() => {
-    if (!imgs) return null;
-    return {
-      src: imgs.src, fg: imgs.fg,
-      crop: cropForFace(imgs.src.width(), imgs.src.height(), s.face, 'passport_in', s.zoom),
-      bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone, face: s.face, look: s.look, smooth: s.smooth,
-    };
-  }, [imgs, s.face, s.zoom, s.bg, s.brightness, s.contrast, s.tone, s.look, s.smooth]);
+  return useMemo(() => (imgs ? toPhoto(s, imgs.src, imgs.fg) : null), [imgs, s]);
 }
 
 export function clearPhotoCache() { cache = null; }

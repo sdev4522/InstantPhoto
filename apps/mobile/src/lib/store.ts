@@ -2,9 +2,9 @@
 import { useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
 
-import type { PaperId } from './sheet';
+import { AUTO_CROP, type ManualCrop, type PaperId } from './sheet';
 import { IDENTITY, type Tone } from './autofix';
-import { LOOKS, type LookId } from './retouch';
+import { ADJ_DEFAULT, LOOKS, type Adjust, type FaceStats, type LookId } from './retouch';
 
 export type Lang = 'hi' | 'en';
 export type Bg = 'white' | 'blue' | 'normal';
@@ -55,12 +55,11 @@ export interface Session {
   face: { x: number; y: number; w: number; h: number } | null;
   fgUri: string | null; // cut-out with transparent background (on-device segmentation)
   bg: Bg;
-  brightness: number; // -0.3 … 0.3
-  contrast: number; // 0.7 … 1.5
-  tone: Tone; // auto-fix result
-  look: LookId; // retouch/grade preset
-  smooth: number; // skin smoothing 0…MAX_SMOOTH
-  zoom: number;
+  tone: Tone; // auto-fix result (WB/levels)
+  stats: FaceStats | null; // face L* / side gap (drives auto lighting)
+  look: LookId; // preset: normal | studio | bright
+  adj: Adjust; // Roshni / Saaf skin / Rang (non-destructive edit params)
+  crop: ManualCrop; // operator crop on top of the auto face crop
   count: number;
   paper: PaperId;
 }
@@ -80,7 +79,7 @@ const initial: Persisted = {
   lastSheetFiles: [],
   lastMeta: null,
   profile: { name: '', email: '', shop: '', city: '', state: '' },
-  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true, look: 'bright' },
+  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true, look: 'studio' },
   config: { free_sheets: 20, prices: { basic: 99, pro: 199 }, min_app_version: '1.0.0', flags: {} },
 };
 
@@ -89,7 +88,9 @@ function load(): Persisted {
     const raw = Storage.getItemSync(KEY);
     if (!raw) return initial;
     const p = JSON.parse(raw);
-    return { ...initial, ...p, prefs: { ...initial.prefs, ...p.prefs }, profile: { ...initial.profile, ...p.profile } };
+    const prefs = { ...initial.prefs, ...p.prefs };
+    if (!(prefs.look in LOOKS)) prefs.look = 'studio'; // v1 looks (natural/off) → studio
+    return { ...initial, ...p, prefs, profile: { ...initial.profile, ...p.profile } };
   } catch {
     return initial;
   }
@@ -98,7 +99,7 @@ function load(): Persisted {
 let state: Persisted = load();
 const freshSession = (): Session => ({
   srcUri: null, srcW: 0, srcH: 0, face: null, fgUri: null,
-  bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1, tone: IDENTITY, look: state.prefs.look, smooth: LOOKS[state.prefs.look].smooth,
+  bg: state.defaults.bg, tone: IDENTITY, stats: null, look: state.prefs.look, adj: ADJ_DEFAULT, crop: AUTO_CROP,
   count: state.defaults.count, paper: state.defaults.paper,
 });
 let session: Session = freshSession();

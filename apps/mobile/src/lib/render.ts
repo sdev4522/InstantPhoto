@@ -1,10 +1,10 @@
 // One drawing path for preview and print: record a Skia Picture, show it in <Canvas> or rasterise at 300 DPI.
 import { Skia, ClipOp, TileMode, type SkCanvas, type SkImage, type SkPicture } from '@shopify/react-native-skia';
 
-import { cropForFace, GAP, layoutSheet, mmToPx, PRESETS, type PaperId, type Slot } from './sheet';
+import { sessionCrop, GAP, layoutSheet, mmToPx, PRESETS, type PaperId, type Slot } from './sheet';
 import type { Bg, Session } from './store';
 import { IDENTITY, type Tone } from './autofix';
-import { LOOKS, RETOUCH_SKSL, retouchUniforms, type LookId } from './retouch';
+import { RETOUCH_SKSL, resolve, retouchUniforms, type Adjust, type FaceStats, type LookId } from './retouch';
 
 export const BG_COLORS: Record<Exclude<Bg, 'normal'>, string> = { white: '#FFFFFF', blue: '#4A90D9' };
 
@@ -20,28 +20,32 @@ export interface Photo {
   fg: SkImage | null;
   crop: { x: number; y: number; w: number; h: number };
   bg: Bg;
-  brightness: number;
-  contrast: number;
   tone: Tone;
+  stats: FaceStats | null;
   face: Session['face'];
   look: LookId;
-  smooth: number;
+  adj: Adjust;
+}
+
+/** Edit graph → Photo (original pixels are never touched). */
+export function toPhoto(s: Session, src: SkImage, fg: SkImage | null): Photo {
+  return {
+    src, fg,
+    crop: sessionCrop(src.width(), src.height(), s.face, s.crop),
+    bg: s.bg, tone: s.tone, stats: s.stats, face: s.face, look: s.look, adj: s.adj,
+  };
 }
 
 export async function loadPhoto(s: Session): Promise<Photo> {
   if (!s.srcUri) throw new Error('no photo');
   const [src, fg] = await Promise.all([loadImage(s.srcUri), s.fgUri ? loadImage(s.fgUri).catch(() => null) : null]);
-  return {
-    src, fg,
-    crop: cropForFace(src.width(), src.height(), s.face, 'passport_in', s.zoom),
-    bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone, face: s.face, look: s.look, smooth: s.smooth,
-  };
+  return toPhoto(s, src, fg);
 }
 
 const M = (m: number[]) => Skia.ColorFilter.MakeMatrix(m);
 const ID = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
 
-/** Same maths as autofix.applyTonePx: WB/levels → saturation → midtone lift → manual brightness/contrast. */
+/** Fallback when SkSL is unavailable: WB/levels → saturation → midtone lift → flat brightness. */
 function colorFilter(brightness: number, contrast: number, tone: Tone = IDENTITY) {
   const { mul: [r, g, b], add: [ar, ag, ab], sat: S, lift } = tone;
   const wb = M([r, 0, 0, 0, ar, 0, g, 0, 0, ag, 0, 0, b, 0, ab, 0, 0, 0, 1, 0]);
@@ -61,7 +65,7 @@ let effect: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
 const retouchEffect = () => (effect === undefined ? (effect = Skia.RuntimeEffect.Make(RETOUCH_SKSL)) : effect);
 
 /** Draw one passport photo into dest (canvas units): bg fill → retouch shader (or plain colour-filter fallback). */
-export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: number; w: number; h: number }) {
+export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: number; w: number; h: number }, exportMode = false) {
   const rect = Skia.XYWHRect(dest.x, dest.y, dest.w, dest.h);
   const img = p.bg !== 'normal' && p.fg ? p.fg : p.src;
   canvas.save();
@@ -82,14 +86,14 @@ export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: numb
     const f = p.face
       ? { x: dest.x + (p.face.x - p.crop.x) * k, y: dest.y + (p.face.y - p.crop.y) * k, w: p.face.w * k, h: p.face.h * k }
       : { x: dest.x + dest.w * 0.25, y: dest.y + dest.h * 0.2, w: dest.w * 0.5, h: dest.h * 0.45 };
-    const look = LOOKS[p.look];
     paint.setShader(fx.makeShaderWithChildren(
-      retouchUniforms({ face: f, destW: dest.w, destH: dest.h, look, smooth: p.smooth, tone: p.tone, brightness: p.brightness, contrast: p.contrast }),
+      retouchUniforms({ face: f, destW: dest.w, destH: dest.h, look: p.look, adj: p.adj, stats: p.stats, tone: p.tone, exportMode }),
       [child],
     ));
     canvas.drawRect(rect, paint);
   } else {
-    paint.setColorFilter(colorFilter(p.brightness, p.contrast, p.tone));
+    const r = resolve(p.look, p.adj, p.stats);
+    paint.setColorFilter(colorFilter(r.lift / 200, 1, r.look.autoTone ? p.tone : IDENTITY));
     canvas.drawImageRect(img, Skia.XYWHRect(p.crop.x, p.crop.y, p.crop.w, p.crop.h), rect, paint);
   }
   canvas.restore();
@@ -99,7 +103,7 @@ export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: numb
 function renderedPhoto(p: Photo, w: number, h: number): SkImage | null {
   const s = Skia.Surface.Make(w, h);
   if (!s) return null;
-  drawPhoto(s.getCanvas(), p, { x: 0, y: 0, w, h });
+  drawPhoto(s.getCanvas(), p, { x: 0, y: 0, w, h }, true); // export: full res + sharpening, once
   s.flush();
   return s.makeImageSnapshot();
 }
@@ -177,3 +181,39 @@ export function sampleCrop(img: SkImage, crop: { x: number; y: number; w: number
 }
 
 export const PHOTO_ASPECT = PRESETS.passport_in.w / PRESETS.passport_in.h;
+
+/** Crop editor: whole neighbourhood dimmed, live result inside the frame, head-oval guide. */
+export function cropPicture(p: Photo, frameW: number, frameH: number, m: number): SkPicture {
+  const W = frameW + 2 * m, H = frameH + 2 * m;
+  const rec = Skia.PictureRecorder();
+  const c = rec.beginRecording(Skia.XYWHRect(0, 0, W, H));
+  const k = frameW / p.crop.w;
+  c.save();
+  c.translate(m, m);
+  c.scale(k, k);
+  c.translate(-p.crop.x, -p.crop.y);
+  c.drawImage(p.src, 0, 0);
+  c.restore();
+  const dim = Skia.Paint();
+  dim.setColor(Skia.Color('rgba(0,0,0,0.55)'));
+  c.drawRect(Skia.XYWHRect(0, 0, W, m), dim);
+  c.drawRect(Skia.XYWHRect(0, m + frameH, W, m), dim);
+  c.drawRect(Skia.XYWHRect(0, m, m, frameH), dim);
+  c.drawRect(Skia.XYWHRect(m + frameW, m, m, frameH), dim);
+  drawPhoto(c, p, { x: m, y: m, w: frameW, h: frameH });
+  const line = Skia.Paint();
+  line.setStyle(1);
+  line.setAntiAlias(true);
+  line.setColor(Skia.Color('rgba(255,255,255,0.95)'));
+  line.setStrokeWidth(2);
+  c.drawRect(Skia.XYWHRect(m, m, frameW, frameH), line);
+  // Head guide: crown ~10%, chin ~85% of the frame (head ≈ 75%).
+  const guide = Skia.Paint();
+  guide.setStyle(1);
+  guide.setAntiAlias(true);
+  guide.setColor(Skia.Color('rgba(255,255,255,0.7)'));
+  guide.setStrokeWidth(1.5);
+  guide.setPathEffect(Skia.PathEffect.MakeDash([6, 5], 0));
+  c.drawOval(Skia.XYWHRect(m + frameW * 0.2, m + frameH * 0.1, frameW * 0.6, frameH * 0.75), guide);
+  return rec.finishRecordingAsPicture();
+}

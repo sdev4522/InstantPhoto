@@ -111,3 +111,51 @@ export function applyTonePx(r: number, g: number, b: number, t: Tone, brightness
   const off = 0.5 * (1 - contrast) + brightness;
   return c.map((v) => clamp(v * contrast + off, 0, 1)) as [number, number, number];
 }
+
+/** Spec §1/§4b/§8: face skin median L*, left−right L* gap, clipping and sharpness, from a face-box sample. */
+export interface FaceQuality { L: number; side: number; clipHi: number; clipLo: number; sharp: number }
+
+const lstar = (r: number, g: number, b: number) => {
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const y = 0.2126 * lin(r / 255) + 0.7152 * lin(g / 255) + 0.0722 * lin(b / 255);
+  return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+};
+const median = (a: number[]) => {
+  if (!a.length) return NaN;
+  const s = [...a].sort((x, y) => x - y);
+  return s[s.length >> 1];
+};
+const isSkin = (r: number, g: number, b: number) => {
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const cb = (b - y) * 0.564 / 255 + 0.5, cr = (r - y) * 0.713 / 255 + 0.5;
+  return cb > 0.28 && cb < 0.52 && cr > 0.52 && cr < 0.7 && y > 20;
+};
+
+/** px = RGBA sample of the face box only (W×H). Inner 70% is used so hair/background stay out. */
+export function faceQuality(px: Uint8Array | number[], W: number, H: number): FaceQuality {
+  const all: number[] = [], left: number[] = [], right: number[] = [];
+  let hi = 0, lo = 0, n = 0;
+  const x0 = Math.floor(W * 0.15), x1 = Math.ceil(W * 0.85), y0 = Math.floor(H * 0.15), y1 = Math.ceil(H * 0.9);
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * W + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2];
+      n++;
+      if (r > 250 && g > 250 && b > 250) hi++;
+      if (r < 8 && g < 8 && b < 8) lo++;
+      if (!isSkin(r, g, b)) continue;
+      const L = lstar(r, g, b);
+      all.push(L);
+      (x < W / 2 ? left : right).push(L);
+    }
+  // Laplacian variance on luma (blur check)
+  let s1 = 0, s2 = 0, m = 0;
+  const lum = (x: number, y: number) => { const i = (y * W + x) * 4; return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; };
+  for (let y = Math.max(1, y0); y < Math.min(H - 1, y1); y++)
+    for (let x = Math.max(1, x0); x < Math.min(W - 1, x1); x++) {
+      const v = lum(x - 1, y) + lum(x + 1, y) + lum(x, y - 1) + lum(x, y + 1) - 4 * lum(x, y);
+      s1 += v; s2 += v * v; m++;
+    }
+  const L = all.length > n * 0.15 ? median(all) : NaN;
+  const side = left.length > 20 && right.length > 20 ? median(left) - median(right) : 0;
+  return { L: Number.isFinite(L) ? L : 60, side, clipHi: hi / Math.max(1, n), clipLo: lo / Math.max(1, n), sharp: m ? s2 / m - (s1 / m) ** 2 : 0 };
+}

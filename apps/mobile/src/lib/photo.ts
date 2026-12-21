@@ -5,14 +5,14 @@ import TurantVision from '../../modules/turant-vision';
 
 import type { SkImage } from '@shopify/react-native-skia';
 
-import { analyze, IDENTITY, type Tone } from './autofix';
+import { analyze, faceQuality, IDENTITY, type FaceQuality, type Tone } from './autofix';
 import { loadImage, sampleCrop } from './render';
-import { cropForFace } from './sheet';
+import { AUTO_CROP, cropForFace } from './sheet';
 import { getState, setSession, type Session } from './store';
 
 export const visionAvailable = !!TurantVision;
 
-export type PhotoHint = 'ok' | 'noFace' | 'tooClose' | 'tooFar' | 'lowLight';
+export type PhotoHint = 'ok' | 'noFace' | 'tooClose' | 'tooFar' | 'lowLight' | 'manyFaces' | 'shine' | 'blurry' | 'smallPhoto';
 
 /** Bake EXIF rotation and cap size (keeps 2 GB phones happy; 1600 px tall is > 900 px needed for 45 mm @ 300 DPI). */
 async function normalise(uri: string) {
@@ -32,7 +32,10 @@ export async function preparePhoto(rawUri: string): Promise<{ hints: PhotoHint[]
   if (TurantVision) {
     try {
       const r = await TurantVision.detectFaces(n.uri);
-      face = r.faces[0] ?? null;
+      // Biggest face is the customer; a second clearly-visible face is a problem for an ID photo.
+      const faces = [...r.faces].sort((a, b) => b.w * b.h - a.w * a.h);
+      face = faces[0] ?? null;
+      if (faces[1] && faces[1].w > (face?.w ?? 0) * 0.5) hints.push('manyFaces');
       if (!face) hints.push('noFace');
       else {
         const share = face.h / n.height;
@@ -45,20 +48,36 @@ export async function preparePhoto(rawUri: string): Promise<{ hints: PhotoHint[]
 
   const img = await loadImage(n.uri);
   const crop = cropForFace(n.width, n.height, face);
-  const { tone, faceLum } = autoTone(img, crop, face);
-  if (faceLum < 0.22) hints.push('lowLight');
+  const { tone } = autoTone(img, crop, face);
+  const q = face ? measureFace(img, face) : null;
+  // Spec §8 quality gates: honest warnings, enhancement can't fix these.
+  if (q) {
+    if (q.clipLo > 0.05 || q.L < 25) hints.push('lowLight');
+    if (q.clipHi > 0.02) hints.push('shine');
+    if (q.sharp < 12) hints.push('blurry');
+  }
+  if (crop.w < 500) hints.push('smallPhoto'); // 35 mm @ 300 DPI needs 413 px; below ~500 the print goes soft
 
   const { defaults, prefs } = getState();
   setSession({
     srcUri: n.uri, srcW: n.width, srcH: n.height, face, fgUri,
     bg: fgUri ? defaults.bg : 'normal',
-    brightness: 0, contrast: 1, zoom: 1,
+    crop: AUTO_CROP, adj: { light: 0, skin: -1, color: 0 },
+    look: prefs.look,
+    stats: q ? { L: q.L, side: q.side } : null,
     tone: prefs.autoFix ? tone : IDENTITY,
   });
   return { hints: hints.length ? hints : ['ok'], bgOk: !!fgUri };
 }
 
 /** Analyse the passport crop (face-weighted) → tone correction. See lib/autofix.ts + scripts/autofix-eval.ts. */
+/** Face-box sample at a size where pores/edges still exist (blur check needs real detail). */
+export function measureFace(img: SkImage, face: NonNullable<Session['face']>): FaceQuality | null {
+  const W = 120, H = 150;
+  const s = sampleCrop(img, face, W, H);
+  return s ? faceQuality(s.px, W, H) : null;
+}
+
 export function autoTone(img: SkImage, crop: { x: number; y: number; w: number; h: number }, face: Session['face']): { tone: Tone; faceLum: number } {
   const s = sampleCrop(img, crop);
   if (!s) return { tone: IDENTITY, faceLum: 0.5 };

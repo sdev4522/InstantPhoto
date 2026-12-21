@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PressScale } from '@/components/motion';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
@@ -18,6 +18,11 @@ export default function Camera() {
   const cam = useRef<CameraView>(null);
   const [perm, ask] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
+  const [tip, setTip] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTip((i) => i + 1), 3500);
+    return () => clearInterval(id);
+  }, []);
   const { busy, run } = usePrepare();
 
   if (!perm) return null;
@@ -52,6 +57,9 @@ export default function Camera() {
         </View>
         <View style={{ alignItems: 'center', gap: 18, paddingBottom: 28 }}>
           <T style={{ color: '#fff', fontWeight: '700' }}>{t.faceHint}</T>
+          <View style={{ backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, marginTop: -8 }}>
+            <T size="sm" style={{ color: '#fff' }}>{t.camTips[tip % t.camTips.length]}</T>
+          </View>
           <PressScale scaleTo={0.9} onPress={shoot} disabled={busy} accessibilityLabel={t.takePhoto} style={s.shutter}>
             {busy ? <Spinner color="#000" /> : <View style={s.inner} />}
           </PressScale>
