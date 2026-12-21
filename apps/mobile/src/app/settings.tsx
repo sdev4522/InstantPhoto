@@ -23,7 +23,7 @@ export default function Settings() {
   const mobile = useStore((s) => s.mobile);
 
   return (
-    <Screen>
+    <Screen title={t.settings}>
       <T bold>{t.language}</T>
       <SegmentedControl value={lang} onValueChange={(v) => setState({ lang: v as Lang })} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} />
 

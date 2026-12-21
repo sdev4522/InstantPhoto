@@ -5,7 +5,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Toaster } from '@/components/ui/toast';
 import { refreshConfig, refreshMe } from '@/lib/api';
-import { useT } from '@/lib/i18n';
 import { AppTheme } from '@/lib/kit-theme';
 import { useStore } from '@/lib/store';
 
@@ -15,7 +14,6 @@ function Gate() {
   const token = useStore((s) => s.token);
   const seg = useSegments();
   const router = useRouter();
-  const t = useT();
 
   useEffect(() => {
     SplashScreen.hideAsync();
@@ -30,17 +28,10 @@ function Gate() {
   }, [token, seg, router]);
 
   return (
-    <Stack screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
-      <Stack.Screen name="index" options={{ title: t.appName }} />
-      <Stack.Screen name="login" options={{ headerShown: false }} />
-      <Stack.Screen name="camera" options={{ headerShown: false }} />
-      <Stack.Screen name="edit" options={{ title: t.edit }} />
-      <Stack.Screen name="sheet" options={{ title: t.howMany }} />
-      <Stack.Screen name="print" options={{ title: t.print, headerBackVisible: false }} />
-      <Stack.Screen name="settings" options={{ title: t.settings }} />
-      <Stack.Screen name="pair" options={{ title: t.printerPairing }} />
-      <Stack.Screen name="plans" options={{ title: t.plans, presentation: 'modal' }} />
-      <Stack.Screen name="referral" options={{ title: t.referral }} />
+    <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right' }}>
+      <Stack.Screen name="plans" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="camera" options={{ animation: 'fade' }} />
+      <Stack.Screen name="login" options={{ animation: 'fade' }} />
     </Stack>
   );
 }

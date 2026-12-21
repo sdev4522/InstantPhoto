@@ -16,7 +16,7 @@ export default function Referral() {
   const [friend, setFriend] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <Screen>
+    <Screen title={t.referral}>
       <Card padding={18} gap={8}>
         <T bold>🎁 {t.inviteTitle}</T>
         <T muted>{t.inviteSub}</T>

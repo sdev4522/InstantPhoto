@@ -2,22 +2,16 @@ import type { ReactNode } from 'react';
 
 import { KitProvider } from '@/lib/kit';
 
-/**
- * Your app's ExpoKit theme, written by `expo-kit init`. Wrap your root layout in it:
- *   <AppTheme><Stack /></AppTheme>
- * Already have a design system? Point the kit tokens at it in `colors`:
- * https://expokit.in/docs/design-tokens
- */
+/** Brand tokens: rose accent, near-black dark surfaces, soft grey light surfaces. */
 export function AppTheme({ children }: { children: ReactNode }) {
   return (
     <KitProvider
       scheme="system"
-      accent="#e11d48"
-      radius={14}
+      accent="#E11D48"
+      radius={16}
       colors={{
-        // light: { background: tokens.surface, foreground: tokens.text, muted: tokens.subtle, border: tokens.line },
-        light: {},
-        dark: {},
+        light: { background: '#F5F5F7', card: '#FFFFFF', border: '#E7E7EC', muted: '#EDEDF1' },
+        dark: { background: '#09090B', card: '#141417', popover: '#1B1B1F', border: '#26262C', muted: '#1F1F24' },
       }}
     >
       {children}

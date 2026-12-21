@@ -85,7 +85,7 @@ export default function PrintScreen() {
 
   const busy = phase === 'rendering' || phase === 'printing';
   return (
-    <Screen
+    <Screen title={t.print} subtitle={t.step(3, 3)} step={{ n: 3, of: 3 }} back={!busy && phase !== 'done'}
       footer={
         <>
           {phase === 'done' && <Button size="lg" block onPress={newCustomer}>👤 {t.newCustomer}</Button>}

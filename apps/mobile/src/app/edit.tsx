@@ -3,9 +3,10 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Canvas, Picture } from '@shopify/react-native-skia';
 
-import { Screen, T } from '@/components/screen';
+import { Enter } from '@/components/motion';
+import { Label, Screen, T, Tile } from '@/components/screen';
+import { OptionRow } from '@/components/swatch';
 import { Button } from '@/components/ui/button';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
@@ -25,41 +26,38 @@ export default function Edit() {
   const s = useSession((x) => x);
   const pic = useMemo(() => (photo ? photoPicture(photo, PW, PH) : null), [photo]);
 
-  const setBg = (v: string) => {
+  const setBg = (v: Bg) => {
     if (v !== 'normal' && !s.fgUri) return toast.info(t.bgUnavailable);
-    setSession({ bg: v as Bg });
-    setState((p) => ({ defaults: { ...p.defaults, bg: v as Bg } }));
+    setSession({ bg: v });
+    setState((p) => ({ defaults: { ...p.defaults, bg: v } }));
   };
   const auto = () => photo && setSession({ brightness: autoBrightness(luminance(photo.src, photo.crop)), contrast: 1.08 });
 
   return (
-    <Screen
+    <Screen title={t.edit} subtitle={t.step(1, 3)} step={{ n: 1, of: 3 }}
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button size="lg" variant="outline" onPress={() => router.replace('/camera')}>{t.retake}</Button>
+          <Button size="lg" variant="secondary" onPress={() => router.replace('/camera')}>{t.retake}</Button>
           <Button size="lg" style={{ flex: 1 }} disabled={!photo} onPress={() => router.push('/sheet')}>{t.next}</Button>
         </View>
       }
     >
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ width: PW, height: PH, borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
+      <Enter i={0}><Tile style={{ alignItems: 'center', paddingVertical: 22, backgroundColor: colors.muted }}>
+        <View style={{ width: PW, height: PH, borderRadius: 4, overflow: 'hidden', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
           {pic ? <Canvas style={{ width: PW, height: PH }}><Picture picture={pic} /></Canvas> : <Spinner label={t.processing} labelPosition="bottom" />}
         </View>
-        <T muted size="xs" style={{ marginTop: 6 }}>35 × 45 mm</T>
-      </View>
+        <T muted size="xs" style={{ marginTop: 10 }}>35 × 45 mm · 300 DPI</T>
+      </Tile></Enter>
 
-      <T bold>{t.background}</T>
-      <SegmentedControl size="lg" value={s.bg} onValueChange={setBg}
-        options={[{ value: 'white', label: `⬜ ${t.white}` }, { value: 'blue', label: `🟦 ${t.blue}` }, { value: 'normal', label: t.normal }]} />
+      <Enter i={1}><Label>{t.background}</Label></Enter>
+      <Enter i={2}><OptionRow value={s.bg} onChange={setBg}
+        options={[{ value: 'white', label: t.white, fill: '#FFFFFF' }, { value: 'blue', label: t.blue, fill: '#4A90D9' }, { value: 'normal', label: t.normal, fill: 'transparent' }]} /></Enter>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <T bold style={{ flex: 1 }}>{t.light}</T>
-        <Button size="sm" variant="soft" onPress={auto}>✨ {t.autoFix}</Button>
-      </View>
+      <Enter i={3}><Label right={<Button size="sm" variant="soft" pill onPress={auto}>✨ {t.autoFix}</Button>}>{t.light}</Label></Enter>
       <Slider min={-0.3} max={0.3} step={0.01} value={s.brightness} onValueChange={(v) => setSession({ brightness: v })} leftIcon="sun-low" rightIcon="sun-high" />
-      <T bold>{t.contrast}</T>
+      <Label>{t.contrast}</Label>
       <Slider min={0.7} max={1.5} step={0.01} value={s.contrast} onValueChange={(v) => setSession({ contrast: v })} />
-      <T bold>{t.zoom}</T>
+      <Label>{t.zoom}</Label>
       <Slider min={0.8} max={1.4} step={0.01} value={s.zoom} onValueChange={(v) => setSession({ zoom: v })} leftIcon="minus" rightIcon="plus" />
     </Screen>
   );

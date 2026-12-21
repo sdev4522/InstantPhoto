@@ -17,7 +17,7 @@ export default function Plans() {
     { id: 'pro', name: 'Pro', price: prices.pro, desc: t.proDesc },
   ] as const;
   return (
-    <Screen>
+    <Screen title={t.plans}>
       {plan === 'free' && <T muted>{t.freeLeft}: {Math.max(0, quota)}</T>}
       {rows.map((r) => (
         <Card key={r.id} padding={18} gap={8} highlight={r.id === 'pro' ? 'border' : 'none'}>

@@ -36,7 +36,7 @@ export default function Pair() {
   };
 
   return (
-    <Screen>
+    <Screen title={t.printerPairing}>
       <T bold>{t.scanQr}</T>
       <View style={{ height: 280, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000' }}>
         {perm?.granted ? (

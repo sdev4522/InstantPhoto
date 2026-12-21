@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { PressScale } from '@/components/motion';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import Svg, { Defs, Ellipse, Mask, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Screen, T } from '@/components/screen';
+import { IconButton, Screen, T } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/lib/i18n';
@@ -22,7 +23,7 @@ export default function Camera() {
   if (!perm) return null;
   if (!perm.granted)
     return (
-      <Screen>
+      <Screen title={t.camPermission}>
         <T size="lg" bold>{t.camPermission}</T>
         <Button size="lg" onPress={ask}>{t.allow}</Button>
       </Screen>
@@ -46,14 +47,14 @@ export default function Camera() {
       </Svg>
       <SafeAreaView style={{ flex: 1, justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 12 }}>
-          <Button variant="secondary" size="sm" onPress={() => router.back()}>✕</Button>
-          <Button variant="secondary" size="sm" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}>🔄</Button>
+          <IconButton tone="glass" name="close" label="Close" onPress={() => router.back()} />
+          <IconButton tone="glass" name="flip" label="Flip" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
         </View>
         <View style={{ alignItems: 'center', gap: 18, paddingBottom: 28 }}>
           <T style={{ color: '#fff', fontWeight: '700' }}>{t.faceHint}</T>
-          <Pressable onPress={shoot} disabled={busy} accessibilityLabel={t.takePhoto} style={s.shutter}>
+          <PressScale scaleTo={0.9} onPress={shoot} disabled={busy} accessibilityLabel={t.takePhoto} style={s.shutter}>
             {busy ? <Spinner color="#000" /> : <View style={s.inner} />}
-          </Pressable>
+          </PressScale>
         </View>
       </SafeAreaView>
     </View>

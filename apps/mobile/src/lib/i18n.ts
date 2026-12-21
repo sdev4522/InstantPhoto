@@ -2,6 +2,16 @@ import { useStore } from './store';
 
 const hi = {
   appName: 'तुरंत फोटो',
+  hello: 'नमस्ते 👋',
+  heroSub: '10 सेकंड में पासपोर्ट फोटो प्रिंट',
+  shoot: 'फोटो खींचो',
+  gallery: 'गैलरी',
+  galleryHint: 'पुरानी फोटो चुनो',
+  reprintHint: 'पिछली शीट',
+  noLast: 'अभी कोई शीट नहीं',
+  copied: 'कोड कॉपी हुआ',
+  ofFree: (n: number) => `${n} में से`,
+  step: (n: number, of: number) => `स्टेप ${n}/${of}`,
   takePhoto: '📸 फोटो खींचो',
   fromGallery: 'गैलरी से लो',
   printerOn: 'प्रिंटर जुड़ा है',
@@ -103,6 +113,16 @@ type Dict = typeof hi;
 
 const en: Dict = {
   appName: 'Turant Photo',
+  hello: 'Namaste 👋',
+  heroSub: 'Passport photo printed in 10 seconds',
+  shoot: 'Take photo',
+  gallery: 'Gallery',
+  galleryHint: 'Pick an existing photo',
+  reprintHint: 'Last sheet',
+  noLast: 'No sheet yet',
+  copied: 'Code copied',
+  ofFree: (n: number) => `of ${n}`,
+  step: (n: number, of: number) => `Step ${n}/${of}`,
   takePhoto: '📸 Take photo',
   fromGallery: 'From gallery',
   printerOn: 'Printer connected',
