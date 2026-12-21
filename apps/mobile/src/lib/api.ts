@@ -46,6 +46,7 @@ export async function refreshMe() {
   if (stubMode) return;
   try {
     await syncPrints();
+    reportPrinters().catch(() => {});
     const me = await call<Me>('/me');
     const u = me.user, cur = getState().profile;
     setState({
@@ -91,6 +92,26 @@ export async function syncPrints() {
   });
   const ids = new Set(pending.map((j) => j.id));
   setState((s) => ({ quota: r.quota_balance, jobs: s.jobs.map((j) => (ids.has(j.id) ? { ...j, synced: true } : j)) }));
+}
+
+/** Printer telemetry (metadata only) → admin compatibility matrix. Best effort, after a sync. */
+export async function reportPrinters() {
+  if (stubMode) return;
+  const st = getState();
+  for (const p of st.profiles) {
+    const mine = st.jobs.filter((j) => j.profileId === p.id && j.kind !== 'test');
+    if (!mine.length && !p.calibrated_at) continue;
+    const last = mine.find((j) => j.status === 'failed');
+    await call('/printers/report', {
+      method: 'POST',
+      body: JSON.stringify({
+        profile_id: p.id, route: p.route, printer_model: p.ipp?.model ?? p.printer_name_windows ?? null, paper: p.paper,
+        scale_correction: p.scale_correction, offset_x_mm: p.offset_x_mm, offset_y_mm: p.offset_y_mm,
+        calibrated_at: p.calibrated_at ? new Date(p.calibrated_at).toISOString() : null,
+        ok_jobs: mine.filter((j) => j.status === 'done').length, failed_jobs: mine.filter((j) => j.status === 'failed').length, last_error: last?.error ?? null,
+      }),
+    }).catch(() => {});
+  }
 }
 
 /** Profile lives on the phone first; server copy is best-effort (PATCH /api/me). */

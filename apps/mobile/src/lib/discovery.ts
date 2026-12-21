@@ -6,6 +6,7 @@ import * as Network from 'expo-network';
 
 import { HELPER_PORT, helperHealth, type HelperHealth } from './helper';
 import { getPrinterAttributes, type PrinterCaps } from './ipp';
+import { getState } from './store';
 
 export interface FoundHelper { kind: 'helper'; host: string; port: number; health: HelperHealth }
 export interface FoundPrinter { kind: 'ipp'; host: string; caps: PrinterCaps }
@@ -103,7 +104,10 @@ export async function findPrinter(uuid: string | undefined, model: string, nearH
 }
 
 /** Route W is usable when the printer takes PDF and can switch off scaling (or at least has the paper). */
-export function ippUsable(c: PrinterCaps, paper: '4x6' | 'a4'): { ok: boolean; why?: 'NO_PDF' | 'NO_PAPER' | 'LASER' } {
+export function ippUsable(c: PrinterCaps, paper: '4x6' | 'a4'): { ok: boolean; why?: 'NO_PDF' | 'NO_PAPER' | 'LASER' | 'BLOCKED' } {
+  // Server kill switch: models that failed the real-shop test go through the PC Helper (decided from data).
+  const pc = getState().config.printer;
+  if (pc && (!pc.ipp_enabled || pc.ipp_blocked_models.some((m) => m && c.makeModel.toLowerCase().includes(m.toLowerCase())))) return { ok: false, why: 'BLOCKED' };
   if (!c.pdf) return { ok: false, why: 'NO_PDF' }; // PWG-raster path: next step, after the real-printer spike
   const kw = paper === '4x6' ? 'na_index-4x6_4x6in' : 'iso_a4_210x297mm';
   if (c.media.length && !c.media.includes(kw)) return { ok: false, why: 'NO_PAPER' };

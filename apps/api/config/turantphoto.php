@@ -43,5 +43,15 @@ return [
             'play_billing_enabled' => true,
             'form_presets' => false,
         ],
+        // Print routes (Wi-Fi IPP direct / PC Helper). ipp_blocked_models forces the Helper route for
+        // models that failed the real-shop test (decide from data, not guesses).
+        'printer' => [
+            'ipp_enabled' => true,
+            'ipp_blocked_models' => [],
+            'helper_protocol' => 1,
+            'helper_min_version' => '0.1.0',
+            'helper_download_url' => '',
+        ],
+        'free_reprint_minutes' => 10,
     ],
 ];

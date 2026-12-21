@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\HelperController;
 use App\Http\Controllers\Api\PrintController;
+use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ReferralController;
 use App\Http\Controllers\Api\SubscriptionController;
@@ -36,7 +37,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/referral/apply', [ReferralController::class, 'apply']);
     Route::get('/referral/stats', [ReferralController::class, 'stats']);
 
-    Route::post('/helper/pair', [HelperController::class, 'pair']);
+    Route::post('/helper/pair', [HelperController::class, 'pair']); // 410 Gone (LAN-only pairing)
+    Route::post('/printers/report', [PrinterController::class, 'report']);
 
     Route::post('/support', [SupportController::class, 'store']);
 });

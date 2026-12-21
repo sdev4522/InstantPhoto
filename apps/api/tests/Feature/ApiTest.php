@@ -313,18 +313,11 @@ class ApiTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('test')->plainTextToken;
 
-        $pair = $this->withToken($token)
-            ->postJson('/api/helper/pair', [
-                'pairing_code' => 'PAIR-1234',
-                'printer_profile' => ['name' => 'Epson L805', 'paper' => '4x6'],
-            ])
-            ->assertCreated()
-            ->assertJsonStructure(['helper_id', 'token', 'paired_at']);
-
-        $plainHelperToken = $pair->json('token');
-        $stored = HelperPairing::query()->where('user_id', $user->id)->firstOrFail();
-        $this->assertNotSame($plainHelperToken, $stored->pairing_token_hash);
-        $this->assertTrue(Hash::check($plainHelperToken, $stored->pairing_token_hash));
+        // Helper pairing is LAN-only now (phone ↔ PC); the server endpoint is gone and stores nothing.
+        $this->withToken($token)
+            ->postJson('/api/helper/pair', ['pairing_code' => 'PAIR-1234'])
+            ->assertStatus(410);
+        $this->assertSame(0, HelperPairing::query()->count());
 
         // Subscription stub flow
         $create = $this->withToken($token)

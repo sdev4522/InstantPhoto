@@ -95,7 +95,11 @@ export interface Persisted {
   lastMeta: { paper: PaperId; count: number; landscape: boolean } | null;
   profile: { name: string; email: string; shop: string; city: string; state: string };
   prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean; look: LookId };
-  config: { free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown> };
+  config: {
+    free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown>;
+    /** Print routes (server-controlled): models listed in ipp_blocked_models always use the PC Helper. */
+    printer?: { ipp_enabled: boolean; ipp_blocked_models: string[]; helper_protocol: number; helper_min_version: string; helper_download_url: string };
+  };
 }
 
 /** Per-customer session (never persisted: photos are not kept). */
