@@ -78,7 +78,15 @@ export async function syncPrints() {
   const r = await call<{ quota_balance: number }>('/prints/sync', {
     method: 'POST',
     body: JSON.stringify({
-      jobs: pending.map((j: PrintJob) => ({ client_id: j.id, count: j.count, sheets: j.sheets, paper: j.paper, preset: 'passport_in', status: 'done', printed_at: new Date(j.at).toISOString() })),
+      jobs: pending.map((j: PrintJob) => {
+        const prof = getState().profiles.find((p) => p.id === j.profileId);
+        // Metadata only (no photo, no IP, no token). kind/parent_id let the server apply the 10-min free reprint rule.
+        return {
+          client_id: j.id, count: j.count, sheets: j.sheets, paper: j.paper, preset: 'passport_in', status: 'done', printed_at: new Date(j.at).toISOString(),
+          kind: j.kind ?? 'new', parent_id: j.parentId, route: j.route, copies: j.copies ?? 1, profile_id: j.profileId, attempts: j.attempts,
+          printer_model: prof?.ipp?.model ?? prof?.printer_name_windows,
+        };
+      }),
     }),
   });
   const ids = new Set(pending.map((j) => j.id));
