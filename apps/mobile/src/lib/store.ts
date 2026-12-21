@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
 
 import type { PaperId } from './sheet';
+import { IDENTITY, type Tone } from './autofix';
 
 export type Lang = 'hi' | 'en';
 export type Bg = 'white' | 'blue' | 'normal';
@@ -38,6 +39,8 @@ export interface Persisted {
   /** Last rendered sheet PNG files (for 1-tap reprint). Deleted on "new customer". */
   lastSheetFiles: string[];
   lastMeta: { paper: PaperId; count: number; landscape: boolean } | null;
+  profile: { name: string; email: string; shop: string; city: string; state: string };
+  prefs: { haptics: boolean; autoFix: boolean; theme: 'system' | 'light' | 'dark'; autoDelete: boolean };
   config: { free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown> };
 }
 
@@ -51,6 +54,7 @@ export interface Session {
   bg: Bg;
   brightness: number; // -0.3 … 0.3
   contrast: number; // 0.7 … 1.5
+  tone: Tone; // auto-fix result
   zoom: number;
   count: number;
   paper: PaperId;
@@ -70,13 +74,17 @@ const initial: Persisted = {
   jobs: [],
   lastSheetFiles: [],
   lastMeta: null,
+  profile: { name: '', email: '', shop: '', city: '', state: '' },
+  prefs: { haptics: true, autoFix: true, theme: 'system', autoDelete: true },
   config: { free_sheets: 20, prices: { basic: 99, pro: 199 }, min_app_version: '1.0.0', flags: {} },
 };
 
 function load(): Persisted {
   try {
     const raw = Storage.getItemSync(KEY);
-    return raw ? { ...initial, ...JSON.parse(raw) } : initial;
+    if (!raw) return initial;
+    const p = JSON.parse(raw);
+    return { ...initial, ...p, prefs: { ...initial.prefs, ...p.prefs }, profile: { ...initial.profile, ...p.profile } };
   } catch {
     return initial;
   }
@@ -85,7 +93,7 @@ function load(): Persisted {
 let state: Persisted = load();
 const freshSession = (): Session => ({
   srcUri: null, srcW: 0, srcH: 0, face: null, fgUri: null,
-  bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1,
+  bg: state.defaults.bg, brightness: 0, contrast: 1, zoom: 1, tone: IDENTITY,
   count: state.defaults.count, paper: state.defaults.paper,
 });
 let session: Session = freshSession();

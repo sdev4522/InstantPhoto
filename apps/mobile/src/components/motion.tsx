@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
+
+import { getState } from '@/lib/store';
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 const APressable = Animated.createAnimatedComponent(Pressable);
@@ -15,7 +17,7 @@ export function PressScale({ children, style, scaleTo = 0.965, haptic = true, on
       style={[style, a]}
       onPressIn={(e) => { s.set(withSpring(scaleTo, { damping: 18, stiffness: 420 })); onPressIn?.(e); }}
       onPressOut={(e) => { s.set(withSpring(1, { damping: 12, stiffness: 260 })); onPressOut?.(e); }}
-      onPress={(e) => { if (haptic) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress?.(e); }}
+      onPress={(e) => { if (haptic && getState().prefs.haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress?.(e); }}
     >
       {children}
     </APressable>

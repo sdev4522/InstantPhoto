@@ -3,6 +3,7 @@ import { Skia, ClipOp, type SkCanvas, type SkImage, type SkPicture } from '@shop
 
 import { cropForFace, GAP, layoutSheet, mmToPx, PRESETS, type PaperId, type Slot } from './sheet';
 import type { Bg, Session } from './store';
+import { IDENTITY, type Tone } from './autofix';
 
 export const BG_COLORS: Record<Exclude<Bg, 'normal'>, string> = { white: '#FFFFFF', blue: '#4A90D9' };
 
@@ -20,6 +21,7 @@ export interface Photo {
   bg: Bg;
   brightness: number;
   contrast: number;
+  tone: Tone;
 }
 
 export async function loadPhoto(s: Session): Promise<Photo> {
@@ -28,14 +30,26 @@ export async function loadPhoto(s: Session): Promise<Photo> {
   return {
     src, fg,
     crop: cropForFace(src.width(), src.height(), s.face, 'passport_in', s.zoom),
-    bg: s.bg, brightness: s.brightness, contrast: s.contrast,
+    bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone,
   };
 }
 
-function colorFilter(brightness: number, contrast: number) {
-  const c = contrast;
-  const t = 0.5 * (1 - c) + brightness; // normalised offsets (0…1)
-  return Skia.ColorFilter.MakeMatrix([c, 0, 0, 0, t, 0, c, 0, 0, t, 0, 0, c, 0, t, 0, 0, 0, 1, 0]);
+const M = (m: number[]) => Skia.ColorFilter.MakeMatrix(m);
+const ID = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+
+/** Same maths as autofix.applyTonePx: WB/levels → saturation → midtone lift → manual brightness/contrast. */
+function colorFilter(brightness: number, contrast: number, tone: Tone = IDENTITY) {
+  const { mul: [r, g, b], add: [ar, ag, ab], sat: S, lift } = tone;
+  const wb = M([r, 0, 0, 0, ar, 0, g, 0, 0, ag, 0, 0, b, 0, ab, 0, 0, 0, 1, 0]);
+  const lr = 0.2126 * (1 - S), lg = 0.7152 * (1 - S), lb = 0.0722 * (1 - S);
+  const sat = M([lr + S, lg, lb, 0, 0, lr, lg + S, lb, 0, 0, lr, lg, lb + S, 0, 0, 0, 0, 0, 1, 0]);
+  let f = Skia.ColorFilter.MakeCompose(sat, wb);
+  if (Math.abs(lift) > 0.005) {
+    const curve = lift > 0 ? Skia.ColorFilter.MakeLinearToSRGBGamma() : Skia.ColorFilter.MakeSRGBToLinearGamma();
+    f = Skia.ColorFilter.MakeCompose(Skia.ColorFilter.MakeLerp(Math.abs(lift), M(ID), curve), f);
+  }
+  const c = contrast, t = 0.5 * (1 - c) + brightness;
+  return Skia.ColorFilter.MakeCompose(M([c, 0, 0, 0, t, 0, c, 0, 0, t, 0, 0, c, 0, t, 0, 0, 0, 1, 0]), f);
 }
 
 /** Draw one passport photo into dest (canvas units). */
@@ -44,7 +58,7 @@ export function drawPhoto(canvas: SkCanvas, p: Photo, dest: { x: number; y: numb
   const srcRect = Skia.XYWHRect(p.crop.x, p.crop.y, p.crop.w, p.crop.h);
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
-  paint.setColorFilter(colorFilter(p.brightness, p.contrast));
+  paint.setColorFilter(colorFilter(p.brightness, p.contrast, p.tone));
   canvas.save();
   canvas.clipRect(rect, ClipOp.Intersect, true);
   if (p.bg !== 'normal' && p.fg) {
@@ -117,22 +131,13 @@ export function buildSheets(photo: Photo | null, paper: PaperId, count: number, 
   return { layout: L, pages: L.pages.map((slots) => sheetPicture(photo, slots, L.pageW, L.pageH, calib)) };
 }
 
-/** Average luminance 0…1 from a 24×24 downscale: drives auto-light + low-light warning. */
-export function luminance(img: SkImage, crop?: { x: number; y: number; w: number; h: number }): number {
-  const N = 24;
-  const surface = Skia.Surface.Make(N, N);
-  if (!surface) return 0.5;
-  const src = crop ? Skia.XYWHRect(crop.x, crop.y, crop.w, crop.h) : Skia.XYWHRect(0, 0, img.width(), img.height());
-  surface.getCanvas().drawImageRect(img, src, Skia.XYWHRect(0, 0, N, N), Skia.Paint());
+/** RGBA sample of the passport crop (W×H keeps 35:45), for auto-fix analysis. */
+export function sampleCrop(img: SkImage, crop: { x: number; y: number; w: number; h: number }, W = 56, H = 72) {
+  const surface = Skia.Surface.Make(W, H);
+  if (!surface) return null;
+  surface.getCanvas().drawImageRect(img, Skia.XYWHRect(crop.x, crop.y, crop.w, crop.h), Skia.XYWHRect(0, 0, W, H), Skia.Paint());
   const px = surface.makeImageSnapshot().readPixels();
-  if (!px) return 0.5;
-  let sum = 0;
-  for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-  return sum / (px.length / 4) / 255;
-}
-
-export function autoBrightness(lum: number) {
-  return Math.max(-0.3, Math.min(0.3, (0.55 - lum) * 0.8));
+  return px ? { px: px as Uint8Array, W, H } : null;
 }
 
 export const PHOTO_ASPECT = PRESETS.passport_in.w / PRESETS.passport_in.h;

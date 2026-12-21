@@ -12,7 +12,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
-import { autoBrightness, luminance, photoPicture } from '@/lib/render';
+import { autoTone } from '@/lib/photo';
+import { photoPicture } from '@/lib/render';
 import { setSession, setState, useSession, type Bg } from '@/lib/store';
 import { usePhoto } from '@/lib/use-photo';
 
@@ -31,7 +32,7 @@ export default function Edit() {
     setSession({ bg: v });
     setState((p) => ({ defaults: { ...p.defaults, bg: v } }));
   };
-  const auto = () => photo && setSession({ brightness: autoBrightness(luminance(photo.src, photo.crop)), contrast: 1.08 });
+  const auto = () => photo && setSession({ tone: autoTone(photo.src, photo.crop, s.face).tone, brightness: 0, contrast: 1 });
 
   return (
     <Screen title={t.edit} subtitle={t.step(1, 3)} step={{ n: 1, of: 3 }}

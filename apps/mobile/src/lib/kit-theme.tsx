@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 
 import { KitProvider } from '@/lib/kit';
+import { useStore } from '@/lib/store';
 
 /** Brand tokens: rose accent, near-black dark surfaces, soft grey light surfaces. */
 export function AppTheme({ children }: { children: ReactNode }) {
+  const scheme = useStore((s) => s.prefs.theme);
   return (
     <KitProvider
-      scheme="system"
+      scheme={scheme}
       accent="#E11D48"
       radius={16}
       colors={{

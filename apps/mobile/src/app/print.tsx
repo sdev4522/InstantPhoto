@@ -73,7 +73,7 @@ export default function PrintScreen() {
 
   const newCustomer = () => {
     const s = getSession();
-    wipeFiles([s.srcUri, s.fgUri]); // privacy: customer photo is gone; only the last sheet stays for reprint
+    if (getState().prefs.autoDelete) wipeFiles([s.srcUri, s.fgUri]); // privacy: customer photo gone; last sheet kept for reprint
     clearPhotoCache();
     resetSession();
     router.dismissTo('/');

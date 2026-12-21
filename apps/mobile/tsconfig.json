@@ -11,7 +11,7 @@
       ]
     }
   },
-  "exclude": ["node_modules.broken"],
+  "exclude": ["node_modules.broken", "scripts"],
   "include": [
     "**/*.ts",
     "**/*.tsx",

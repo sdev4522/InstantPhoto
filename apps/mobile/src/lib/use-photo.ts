@@ -31,9 +31,9 @@ export function usePhoto(): Photo | null {
     return {
       src: imgs.src, fg: imgs.fg,
       crop: cropForFace(imgs.src.width(), imgs.src.height(), s.face, 'passport_in', s.zoom),
-      bg: s.bg, brightness: s.brightness, contrast: s.contrast,
+      bg: s.bg, brightness: s.brightness, contrast: s.contrast, tone: s.tone,
     };
-  }, [imgs, s.face, s.zoom, s.bg, s.brightness, s.contrast]);
+  }, [imgs, s.face, s.zoom, s.bg, s.brightness, s.contrast, s.tone]);
 }
 
 export function clearPhotoCache() { cache = null; }

@@ -28,7 +28,10 @@ function Gate() {
   }, [token, seg, router]);
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right' }}>
+    <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', fullScreenGestureEnabled: false }}>
+      {/* Sliders live here: horizontal drags must never trigger swipe-back. Back button still works. */}
+      <Stack.Screen name="edit" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="calibration" options={{ gestureEnabled: false }} />
       <Stack.Screen name="plans" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="camera" options={{ animation: 'fade' }} />
       <Stack.Screen name="login" options={{ animation: 'fade' }} />

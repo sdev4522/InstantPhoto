@@ -2,7 +2,7 @@
 // EXPO_PUBLIC_API_URL unset → dev stub mode (any 6-digit OTP, local quota only).
 import * as Crypto from 'expo-crypto';
 
-import { getState, setState, type PrintJob } from './store';
+import { getState, setState, type Persisted, type PrintJob } from './store';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || '';
 export const stubMode = !API_URL;
@@ -40,14 +40,19 @@ export async function verifyOtp(mobile: string, otp: string) {
   await refreshMe();
 }
 
-interface Me { user: { mobile: string; referral_code: string }; plan: 'free' | 'basic' | 'pro'; quota_balance: number }
+interface Me { user: { mobile: string; referral_code: string; name?: string | null; email?: string | null; shop_name?: string | null; city?: string | null; state?: string | null }; plan: 'free' | 'basic' | 'pro'; quota_balance: number }
 
 export async function refreshMe() {
   if (stubMode) return;
   try {
     await syncPrints();
     const me = await call<Me>('/me');
-    setState({ quota: me.quota_balance, plan: me.plan, referralCode: me.user.referral_code });
+    const u = me.user, cur = getState().profile;
+    setState({
+      quota: me.quota_balance, plan: me.plan, referralCode: me.user.referral_code,
+      // Local edits win when the server has nothing yet.
+      profile: { name: u.name || cur.name, email: u.email || cur.email, shop: u.shop_name || cur.shop, city: u.city || cur.city, state: u.state || cur.state },
+    });
   } catch { /* offline: keep local view */ }
 }
 
@@ -78,6 +83,21 @@ export async function syncPrints() {
   });
   const ids = new Set(pending.map((j) => j.id));
   setState((s) => ({ quota: r.quota_balance, jobs: s.jobs.map((j) => (ids.has(j.id) ? { ...j, synced: true } : j)) }));
+}
+
+/** Profile lives on the phone first; server copy is best-effort (PATCH /api/me). */
+export async function saveProfile(p: Persisted['profile']) {
+  setState({ profile: p });
+  if (stubMode) return { synced: false };
+  try {
+    await call('/me', { method: 'PATCH', body: JSON.stringify({ name: p.name || null, email: p.email || null, shop_name: p.shop || null, city: p.city || null, state: p.state || null, language: getState().lang }) });
+    return { synced: true };
+  } catch { return { synced: false }; }
+}
+
+export async function logoutServer() {
+  if (!stubMode) await call('/auth/logout', { method: 'POST' }).catch(() => {});
+  setState({ token: null });
 }
 
 export async function applyReferral(code: string) {

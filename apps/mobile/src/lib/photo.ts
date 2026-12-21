@@ -3,7 +3,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File, Paths } from 'expo-file-system';
 import TurantVision from '../../modules/turant-vision';
 
-import { autoBrightness, loadImage, luminance } from './render';
+import type { SkImage } from '@shopify/react-native-skia';
+
+import { analyze, IDENTITY, type Tone } from './autofix';
+import { loadImage, sampleCrop } from './render';
 import { cropForFace } from './sheet';
 import { getState, setSession, type Session } from './store';
 
@@ -42,16 +45,32 @@ export async function preparePhoto(rawUri: string): Promise<{ hints: PhotoHint[]
 
   const img = await loadImage(n.uri);
   const crop = cropForFace(n.width, n.height, face);
-  const lum = luminance(img, crop);
-  if (lum < 0.3) hints.push('lowLight');
+  const { tone, faceLum } = autoTone(img, crop, face);
+  if (faceLum < 0.22) hints.push('lowLight');
 
-  const bg = getState().defaults.bg;
+  const { defaults, prefs } = getState();
   setSession({
     srcUri: n.uri, srcW: n.width, srcH: n.height, face, fgUri,
-    bg: fgUri ? bg : 'normal',
-    brightness: autoBrightness(lum), contrast: 1.08, zoom: 1,
+    bg: fgUri ? defaults.bg : 'normal',
+    brightness: 0, contrast: 1, zoom: 1,
+    tone: prefs.autoFix ? tone : IDENTITY,
   });
   return { hints: hints.length ? hints : ['ok'], bgOk: !!fgUri };
+}
+
+/** Analyse the passport crop (face-weighted) → tone correction. See lib/autofix.ts + scripts/autofix-eval.ts. */
+export function autoTone(img: SkImage, crop: { x: number; y: number; w: number; h: number }, face: Session['face']): { tone: Tone; faceLum: number } {
+  const s = sampleCrop(img, crop);
+  if (!s) return { tone: IDENTITY, faceLum: 0.5 };
+  const f = face && { x: ((face.x - crop.x) / crop.w) * s.W, y: ((face.y - crop.y) / crop.h) * s.H, w: (face.w / crop.w) * s.W, h: (face.h / crop.h) * s.H };
+  const box = f ?? { x: s.W * 0.3, y: s.H * 0.25, w: s.W * 0.4, h: s.H * 0.4 };
+  let sum = 0, cnt = 0;
+  for (let y = Math.max(0, Math.floor(box.y)); y < Math.min(s.H, box.y + box.h); y++)
+    for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(s.W, box.x + box.w); x++) {
+      const i = (y * s.W + x) * 4;
+      sum += (0.2126 * s.px[i] + 0.7152 * s.px[i + 1] + 0.0722 * s.px[i + 2]) / 255; cnt++;
+    }
+  return { tone: analyze(s.px, s.W, s.H, f), faceLum: cnt ? sum / cnt : 0.5 };
 }
 
 /** Privacy promise: wipe customer image files after printing. */
