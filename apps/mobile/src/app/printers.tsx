@@ -11,7 +11,7 @@ import { FloatingInput } from '@/components/ui/floating-input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
-import { helperPrinters, type HelperPrinter } from '@/lib/helper';
+import { helperPrinters, helperSetProfile, type HelperPrinter } from '@/lib/helper';
 import { useT } from '@/lib/i18n';
 import { layoutSheet, type PaperId } from '@/lib/sheet';
 import { activeProfile, saveProfile, setState, useStore, withPaper, type PrinterProfile } from '@/lib/store';
@@ -35,8 +35,18 @@ export default function Printers() {
     return () => { live = false; };
   }, [pairing]);
 
-  const up = (patch: Partial<PrinterProfile>) => saveProfile({ ...p, ...patch });
-  const setPaper = (paper: PaperId) => saveProfile(withPaper(p, paper)); // each paper keeps its own calibration
+  const up = (patch: Partial<PrinterProfile>) => {
+    const next = { ...p, ...patch };
+    saveProfile(next);
+    // Keep the PC's copy of the profile in step (spec §7.2) — best effort, the phone stays the source.
+    if (pairing && next.route === 'helper' && next.printer_name_windows) {
+      helperSetProfile(pairing, {
+        profile_id: next.id, printer_name: next.printer_name_windows, paper: next.paper, media: next.media, quality: next.quality,
+        borderless: next.borderless, scale_correction: next.scale_correction, offset_x_mm: next.offset_x_mm, offset_y_mm: next.offset_y_mm,
+      }).catch(() => {});
+    }
+  };
+  const setPaper = (paper: PaperId) => up(withPaper(p, paper)); // each paper keeps its own calibration
   const perSheet = layoutSheet(p.paper, 1, 'passport_in', p.outer_margin_mm).perSheet;
 
   return (

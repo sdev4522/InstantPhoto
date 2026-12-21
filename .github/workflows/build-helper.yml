@@ -1,0 +1,72 @@
+# TurantPhoto PC Helper — Windows build (pc-helper-build-spec.md §12). Dev is on Linux: Windows builds happen here.
+name: Build Helper (Windows)
+
+on:
+  push:
+    tags: ["helper-v*"]
+  pull_request:
+    paths: ["apps/helper/**", ".github/workflows/build-helper.yml"]
+  workflow_dispatch:
+
+env:
+  # Pinned SumatraPDF portable + SHA256. Change version → change hash. Never unverified (spec §12).
+  SUMATRA_VERSION: "3.5.2"
+  SUMATRA_SHA256: "66ccb395c9184dce6822dfbb9970c877383b3ead6d9417b5106a844aac512989"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/helper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: apps/helper }
+
+      - name: Fetch SumatraPDF portable (pinned + SHA256 verified)
+        shell: pwsh
+        run: |
+          $url = "https://www.sumatrapdfreader.org/dl/rel/$env:SUMATRA_VERSION/SumatraPDF-$env:SUMATRA_VERSION-64.zip"
+          Invoke-WebRequest $url -OutFile sumatra.zip
+          $h = (Get-FileHash sumatra.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:SUMATRA_SHA256) { throw "SumatraPDF hash mismatch: $h" }
+          Expand-Archive sumatra.zip -DestinationPath sumatra -Force
+          New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
+          Copy-Item "sumatra/SumatraPDF-$env:SUMATRA_VERSION-64.exe" src-tauri/binaries/SumatraPDF.exe
+          # GPLv3: license text ships with the installer (spec §6.3 — final PDFium vs Sumatra call is Dev's, before production)
+          Invoke-WebRequest "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/${env:SUMATRA_VERSION}rel/COPYING" -OutFile src-tauri/binaries/SumatraPDF-LICENSE.txt -ErrorAction SilentlyContinue
+          if (!(Test-Path src-tauri/binaries/SumatraPDF-LICENSE.txt)) { "SumatraPDF $env:SUMATRA_VERSION is GPLv3. Source: https://github.com/sumatrapdfreader/sumatrapdf" | Out-File src-tauri/binaries/SumatraPDF-LICENSE.txt }
+
+      - name: Install Tauri CLI
+        run: npm install
+
+      - name: App icons
+        run: npx tauri icon ../mobile/assets/images/icon.png -o src-tauri/icons
+
+      # tauri-build needs the icons + bundled resources to exist, so tests run after them.
+      - name: Unit tests (idempotency, pairing/tokens, reason mapping, queue, validation, PDF size)
+        run: cargo test --all-targets
+
+      - name: Build installer (NSIS, per-user)
+        run: npx tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TurantPhotoHelper-installer
+          path: apps/helper/target/release/bundle/nsis/*.exe
+
+      - name: Attach installer to the GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/helper-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/helper/target/release/bundle/nsis/*.exe

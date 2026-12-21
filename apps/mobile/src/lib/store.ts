@@ -27,6 +27,8 @@ export interface PrintJob {
   /** new print, reprint, or free calibration test (tests are never charged). */
   kind?: 'new' | 'reprint' | 'test';
   error?: string; // error code (PAPER_OUT, JAM, OFFLINE, …) or message
+  /** Hindi message straight from the PC Helper for `error` (spec: phone shows the Helper's text). */
+  hint?: string;
   at: number;
   synced?: boolean;
   /** Sheet PDF on the phone (kept until done, so an offline job is never lost). */

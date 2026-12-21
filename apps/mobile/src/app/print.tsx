@@ -18,7 +18,7 @@ import {
   type JobUpdate, type Rendered,
 } from '@/lib/print-job';
 import { layoutSheet } from '@/lib/sheet';
-import { activeProfile, getSession, getState, resetSession, type PrintJob } from '@/lib/store';
+import { activeProfile, getSession, getState, resetSession, useStore, type PrintJob } from '@/lib/store';
 import { clearPhotoCache, usePhoto } from '@/lib/use-photo';
 
 type Phase = 'rendering' | 'sending' | 'printing' | 'held' | 'unknown' | 'done' | 'failed' | 'offline' | 'quota';
@@ -37,6 +37,7 @@ export default function PrintScreen() {
   const [freeAgain, setFreeAgain] = useState(false);
   const started = useRef(false);
   const isTest = test === '1';
+  const lang = useStore((st) => st.lang);
 
   const onUpdate = (u: JobUpdate) => {
     if (u.status === 'sending' || u.status === 'printing') setPhase(u.status);
@@ -114,7 +115,8 @@ export default function PrintScreen() {
   const j = job();
   const title = { rendering: t.rendering, sending: t.sending, printing: t.printing, held: t.held, unknown: t.unknownTitle, done: t.printed, failed: t.failed, offline: t.printerOff, quota: t.quotaOut }[phase];
   const viaHelper = (j?.route ?? activeProfile().route) === 'helper';
-  const help = phase === 'unknown' ? t.unknownHint : phase === 'offline' ? (viaHelper ? t.helperOffline : t.perr.OFFLINE) : code ? t.perr[code] ?? code : '';
+  const help = phase === 'unknown' ? t.unknownHint : phase === 'offline' ? (viaHelper ? t.helperOffline : t.perr.OFFLINE)
+    : code ? (lang === 'hi' && j?.hint && j.error === code ? j.hint : t.perr[code] ?? code) : '';
   const streak = (getState().profiles.find((p) => p.id === j?.profileId)?.fail_streak ?? 0) >= 3;
 
   return (

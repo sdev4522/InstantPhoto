@@ -80,9 +80,9 @@ function finish(job: PrintJob) {
 const running = new Set<string>();
 export type JobUpdate = { status: PrintJob['status']; code?: string; warnings?: string[] };
 
-function failed(id: string, code: string) {
+function failed(id: string, code: string, hint?: string) {
   const j = getJob(id);
-  patch(id, { status: 'failed', error: code });
+  patch(id, { status: 'failed', error: code, hint });
   const prof = j && getState().profiles.find((p) => p.id === j.profileId);
   if (prof) saveProfile({ ...prof, fail_streak: (prof.fail_streak ?? 0) + 1 });
 }
@@ -101,7 +101,7 @@ export async function runJob(id: string, onUpdate: (u: JobUpdate) => void = () =
   try {
     return job.route === 'ipp' ? await runIpp(job, onUpdate) : await runHelper(job, onUpdate);
   } catch (e) {
-    if (e instanceof PrinterError) failed(id, e.code);
+    if (e instanceof PrinterError) failed(id, e.code, e.hi);
     throw e;
   } finally { running.delete(id); }
 }
@@ -139,8 +139,8 @@ async function runHelper(job: PrintJob, onUpdate: (u: JobUpdate) => void): Promi
   const bytes = await readPdf(job.pdf!);
   const meta: JobMeta = {
     job_id: id, idempotency_key: id, profile_id: prof.id, printer_name: prof.printer_name_windows,
-    paper: job.paper, media: prof.media, quality: prof.quality, copies: job.copies ?? 1,
-    sheet_sha256: sha256Hex(bytes), created_at: new Date(job.at).toISOString(),
+    paper: job.paper, media: prof.media, quality: prof.quality, copies: job.copies ?? 1, borderless: prof.borderless,
+    calibration: job.kind === 'test', sheet_sha256: sha256Hex(bytes), created_at: new Date(job.at).toISOString(),
   };
   patch(id, { status: 'sending', attempts: (job.attempts ?? 0) + 1 });
   onUpdate({ status: 'sending' });
@@ -165,12 +165,13 @@ async function followHelper(id: string, pairing: Pairing, onUpdate: (u: JobUpdat
   onUpdate({ status: 'printing' });
   let final: HelperJob;
   try {
-    final = await helperWait(pairing, id, (j) => onUpdate({ status: j.status === 'queued' ? 'printing' : j.status, code: j.error_code, warnings: j.warnings }));
+    final = await helperWait(pairing, id, (j) => onUpdate({ status: j.status === 'queued' ? 'printing' : j.status === 'cancelled' ? 'failed' : j.status, code: j.error_code, warnings: j.warnings }));
   } catch (e) {
     if (e instanceof TransportError) { patch(id, { status: 'unknown', error: 'LOST_CONTACT' }); return getJob(id)!; }
     throw e;
   }
-  if (final.status === 'held') { patch(id, { status: 'held', error: final.error_code ?? 'PAUSED' }); return getJob(id)!; }
+  if (final.status === 'held') { patch(id, { status: 'held', error: final.error_code ?? 'PAUSED', hint: final.hi }); return getJob(id)!; }
+  if (final.status === 'unknown') { patch(id, { status: 'unknown', error: final.error_code ?? 'LOST_CONTACT', hint: final.hi }); return getJob(id)!; }
   finish(getJob(id)!);
   return getJob(id)!;
 }

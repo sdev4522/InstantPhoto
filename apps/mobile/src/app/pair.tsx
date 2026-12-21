@@ -38,7 +38,7 @@ export default function Pair() {
   const fail = (e: unknown) => {
     const msg = String((e as Error)?.message ?? e);
     if (e instanceof PrinterError && msg === 'BAD_CODE') return toast.error(t.pairBadCode);
-    if (e instanceof PrinterError && msg === 'HELPER_OUTDATED') return toast.error(t.perr.HELPER_OUTDATED);
+    if (e instanceof PrinterError) return toast.error(t.pairFail, { description: t.perr[e.code] ?? e.hi ?? e.code });
     if (msg === 'TIMEOUT') return toast.error(t.pairFail, { description: t.pairTimeout });
     toast.error(t.pairFail, { description: msg });
   };

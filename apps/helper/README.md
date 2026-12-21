@@ -1,61 +1,59 @@
-# TurantPhoto PC Helper — protocol v1
+# TurantPhoto PC Helper (Windows) — protocol v1
 
-Source of truth: `printer-helper-final-architecture.md` §4–§5, §7, §9 (repo root).
-Route H = USB / non-Wi-Fi printers. Wi-Fi printers are printed straight from the phone over IPP (Route W)
-and never touch the Helper. The phone client is `apps/mobile/src/lib/helper.ts`. A mock is in
-`apps/mobile/scripts/mock-helper.ts`.
+Windows tray app for **USB / non-Wi-Fi printers**. The phone sends the exact-size sheet PDF; the Helper prints it
+silently at 100 % on the chosen printer, reports Hindi status, deletes the PDF. Wi-Fi printers print straight from the
+phone over IPP and never touch the Helper.
+Specs: `pc-helper-build-spec.md` (Helper internals win) + `printer-helper-final-architecture.md` (routing).
+Phone client: `apps/mobile/src/lib/helper.ts` · mock for phone testing without a PC: `npx tsx apps/mobile/scripts/mock-helper.ts`.
 
-**App:** Tauri tray app (Rust + webview), built on GitHub Actions `windows-latest`.
-- Per-user installer (no admin), auto-start, Windows 10 1809+.
-- Hindi UI with one screen: status, chosen printer, QR, "Test print", and "Phone hatao" (revoke a device).
-
-## Transport
-- `http://<lan-ip>:47821/v1`. Bind to LAN interfaces only; the installer adds a private-network firewall rule.
-- Announce mDNS `_turantphoto._tcp` with TXT `helper_id`, `version`. Re-announce after waking from sleep.
-- MVP is HTTP + token. Phase 2 adds TLS with a self-signed cert, pinned by the fingerprint in the QR (`fp`).
-- Every endpoint except `/health` and `/pair` needs `Authorization: Bearer <device_token>`. Without it → `401`.
-
-## Pairing (§5.1)
-1. The QR code shows `{"v":1,"helper_id","host","port","pairing_token","fp"}`.
-   - The pairing token is one-time and expires after 10 minutes.
-   - The same screen shows a 6-digit code for manual entry; it is also one-time.
-2. `POST /v1/pair {pairing_token, device_id, shop_id, device_name}` → `{device_token, helper_id}`.
-   Bad or expired token → `403 {error_code:"BAD_CODE"}`.
-3. Store only `sha256(device_token)` per device. Revoking a device on the PC deletes it, and that phone then gets `401`.
-4. On an IP change the phone finds the same `helper_id` on the LAN and keeps its token. No re-pairing.
-
-## Endpoints (§5.2)
-| Method | Path | Response |
-|---|---|---|
-| GET | `/health` (no auth) | `{helper_id, version, protocol_version: 1, uptime, queue}` |
-| POST | `/pair` (no auth) | see Pairing |
-| GET | `/printers` | `{printers:[{name, is_default, status, papers}]}` from `EnumPrinters` |
-| GET | `/status` | `{printer, ready, code?, warnings?}` for the chosen printer |
-| POST | `/jobs` | multipart: `meta` (JSON) + `sheet` (application/pdf) → `202` job |
-| GET | `/jobs/:id` | `{job_id, status: queued\|printing\|held\|done\|failed, error_code?, message?, warnings?}` |
-| POST | `/jobs/:id/resume` | held job continues after the operator fixed the printer |
-| POST | `/jobs/:id/reprint` | same sheet again (phone decides free/paid) |
-| DELETE | `/jobs/:id` | cancel if not printing yet, else `409` |
-
-`meta`:
-```json
-{ "job_id": "uuid", "idempotency_key": "uuid", "profile_id": "uuid", "printer_name": "EPSON L805 Series",
-  "paper": "4x6", "media": "glossy", "quality": "high", "copies": 1,
-  "sheet_sha256": "hex", "created_at": "2026-12-22T10:15:00+05:30" }
+## Build (Dev is on Linux → GitHub Actions, `.github/workflows/build-helper.yml`, `windows-latest`)
+Fetch SumatraPDF 3.5.2 portable (pinned SHA256) → app icons → `cargo test` → per-user NSIS installer → artifact
+(+ release asset on `helper-v*` tags).
+```bash
+git tag helper-v0.1.0 && git push origin helper-v0.1.0
 ```
-- **Idempotency:** a repeated `idempotency_key` returns the existing job (`200`) and never prints again.
-  Keep keys for ≥24 h.
-- `sha256(sheet)` ≠ `sheet_sha256`, or the sheet is not `%PDF-` → `400 BAD_PDF` (never print half an upload).
-- `paper` the Helper does not know → `400 WRONG_PAPER`. Unknown extra fields are ignored. Never guess a size.
-- Ack within 5 s. The phone retries with the same key after 5 s and 15 s, then queues the job offline.
-- `protocol_version` mismatch → the phone shows "Helper update karo". A newer phone job the Helper can't
-  satisfy → `426 HELPER_OUTDATED`.
+
+## Layout
+- `ui/` — one Hindi screen (index.html, app.js, style.css)
+- `src-tauri/tauri.conf.json` — NSIS currentUser, WebView2 bootstrapper, SumatraPDF as a resource; `windows/hooks.nsh` firewall rule (Private profile, Helper exe only)
+- `src-tauri/src/`: `lib.rs` tray green/yellow/red + window + autostart + single instance · `server.rs` LAN API (+tests) ·
+  `queue.rs` FIFO worker, state machine, spooler confirmation, privacy sweeper · `printers.rs` spooler via PowerShell
+  PrintManagement + SumatraPDF · `pairing.rs` one-time token/code, SHA-256 device tokens, 5-try lock · `db.rs` SQLite ·
+  `errors.rs` reason → Hindi · `discovery.rs` mDNS · `testpdf.rs` calibration sheet · `hub.rs` shared state
+- Data: `%LOCALAPPDATA%\TurantPhotoHelper\data` (helper.db, logs/ 14 days, tmp/ sheets while printing)
+
+## LAN API v1 — `http://<lan-ip>:47821/v1` (first free port 47821–47830; QR + mDNS carry it)
+Auth everywhere except `/health`, `/pair`: `Authorization: Bearer <device_token>`. Errors: `{error, message_hi}`.
+
+| Endpoint | Response |
+|---|---|
+| `GET /health` (no auth) | `{helper_id, helper_version, protocol_version: 1, uptime_s, queue_length}` |
+| `POST /pair {pairing_token, device_id, shop_id, device_name}` | `{device_token, helper_id, protocol_version, helper_version}` |
+| `GET /printers` | `[{name, is_default, status, status_reason, paper_sizes[], laser}]` (virtual printers hidden) |
+| `GET/POST /profile` | profile JSON (spec §7.2) → `{profile_id, saved}` |
+| `GET /status` | `{printer_name, ready, reason, message_hi, warnings, queue_length}` |
+| `POST /jobs` multipart `metadata` + `sheet` (≤5 MB), header `X-Turant-Protocol: 1` | `202 {job_id, state, position, …}` |
+| `GET /jobs/{id}` | `{job_id, state, reason, message_hi, warnings, position, created_at, finished_at}` |
+| `POST /jobs/{id}/resume` | held → printing (same spooler job watched) |
+| `POST /jobs/{id}/reprint` | new job, same sheet while still kept; else 404 → phone re-sends |
+| `DELETE /jobs/{id}` | `{cancelled:true}` while queued, else `409 already-printing` |
+
+`metadata`: `{job_id, idempotency_key (UUIDs), profile_id, printer_name, paper: 4x6|a4, media, quality, borderless,
+copies 1–10, calibration, sheet_sha256, created_at}`.
+- Same key → existing job (200), never printed twice. SHA/`%PDF-` mismatch → `422 sheet-corrupt`; unknown paper →
+  `422 wrong-paper`; printer missing → `404 printer-not-found`; >20 waiting → `429 queue-full`; newer protocol → `426 helper-update-needed`.
+- Pairing QR `{"v":1,"helper_id","host","port","pairing_token","helper_name","cert_fingerprint":null}`; token 32 B base64url,
+  10 min, one-time; 6-digit code same rules; 5 wrong → 5 min lock; max 5 phones; only sha256(device_token) stored; revoke → 401.
+
+States: `queued → printing → done` · `→ held(media-empty|door-open|paused|printer-offline) → printing | failed` ·
+`→ failed(media-jam|driver-fail|…)` never auto-retried · `→ unknown(print-timeout|interrupted)` → phone asks "Print aaya tha?" · `queued → cancelled`.
 
 ## Printing (silent, exact size)
 - The PDF page is already the physical paper size, always **portrait** (the phone rotates landscape layouts
   itself), with calibration applied. It has `/PrintScaling /None`.
 - Bundled portable SumatraPDF (check the GPL obligations, or use PDFium + the Win32 print API):
-  `SumatraPDF.exe -print-to "<printer_name>" -print-settings "noscale,<copies>x,paper=<4x6|A4>" -silent sheet.pdf`
+  `SumatraPDF.exe -print-to "<printer>" -print-settings "noscale,paper=<driver paper name>,bin=auto" -silent TurantPhoto-xxxxxxxx.pdf`
+  (driver paper name picked from the printer's own list; one spooler job per copy, each confirmed)
   **Never** use `fit` or `shrink`.
 - Exit codes: `0` → watch the spooler job, `4` → `PRINTER_NOT_FOUND`, `5` → `DRIVER_FAIL`, any other → `UNKNOWN`.
 - Spooler status from `PRINTER_INFO_2.Status` and the job status, mapped to error codes:
@@ -79,3 +77,8 @@ and never touch the Helper. The phone client is `apps/mobile/src/lib/helper.ts`.
 - Auto-start on boot. The tray icon is green when it is ready and red on a printer error. Use a watchdog to restart.
 - Delete the sheet PDF right after it prints. The DB keeps metadata + hash only. Logs never contain the photo or the customer's name.
 - Lost contact while printing → the phone marks the job `unknown` and asks the operator "Print aaya?". It never resends on its own.
+
+## Still open (after the spikes)
+- Spike A on a real USB printer (ruler 35×45 ± 0.5 mm, exit codes) — then SumatraPDF (GPLv3) vs PDFium decision by Dev.
+- Auto-update (signed manifest, idle-only), log-zip support button, code signing.
+- DEVMODE check covers paper size only (`Get-PrintConfiguration`); media/quality need `DocumentPropertiesW`.
