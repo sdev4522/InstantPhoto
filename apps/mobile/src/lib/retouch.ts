@@ -178,7 +178,8 @@ half4 main(float2 p) {
   // Lighting region reaches down over the neck so the face never looks like a brighter mask.
   float2 qn = float2(q.x, q.y > 0.0 ? q.y * 0.55 : q.y);
   float feather = 1.0 - smoothstep(0.8, 1.45, length(qn));
-  float lightMask = feather * (0.12 + 0.88 * skinSoft); // background/hair barely touched
+  // Non-skin pixels next to the face (wall, hair edge) must not catch the face's gain → no glow/halo.
+  float lightMask = feather * (0.05 + 0.95 * skinSoft * (0.25 + 0.75 * smoothstep(0.0, 0.6, skin)));
   float sideLift = side >= 0.0 ? side * (1.0 - smoothstep(-0.6, 0.6, q.x)) : -side * smoothstep(-0.6, 0.6, q.x);
   float eyeBand = (1.0 - smoothstep(0.0, 0.14, abs(q.y + 0.12))) * (1.0 - smoothstep(0.25, 0.6, abs(q.x)));
   float dL = (lift + sideLift + underEye * 6.0 * eyeBand) * lightMask;

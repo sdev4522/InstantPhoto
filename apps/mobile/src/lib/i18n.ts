@@ -142,6 +142,7 @@ const hi = {
   tabLook: 'लुक',
   tabAdjust: 'लाइट',
   tabBg: 'बैकग्राउंड',
+  skinShort: 'साफ़ स्किन',
   perSheet: (n: number) => `एक शीट में ${n}`,
   // print
   print: 'प्रिंट करो',
@@ -406,6 +407,7 @@ const en: Dict = {
   tabLook: 'Look',
   tabAdjust: 'Light',
   tabBg: 'Background',
+  skinShort: 'Clear skin',
   perSheet: (n: number) => `${n} per sheet`,
   print: 'Print',
   printing: 'Printing…',

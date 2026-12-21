@@ -8,7 +8,7 @@ import { photoPicture, type Photo } from '@/lib/render';
 import type { LookId } from '@/lib/retouch';
 import { PressScale } from './motion';
 
-const TW = 70, TH = 90;
+const TW = 58, TH = 75;
 const ACCENT = '#E11D48';
 
 /** iPhone-Photos-style filter strip: every look rendered live on the customer's own photo. */
