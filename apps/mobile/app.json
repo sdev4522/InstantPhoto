@@ -9,7 +9,16 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "in.turantphoto.app"
+      "bundleIdentifier": "in.turantphoto.app",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "प्रिंट करने के लिए दुकान के PC (TurantPhoto हेल्पर) से कनेक्ट करना है",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSBonjourServices": [
+          "_turantphoto._tcp"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -44,20 +53,20 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "\u092b\u094b\u091f\u094b \u0916\u0940\u0902\u091a\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0915\u0948\u092e\u0930\u093e \u091a\u093e\u0939\u093f\u090f",
+          "cameraPermission": "फोटो खींचने के लिए कैमरा चाहिए",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "\u0917\u0948\u0932\u0930\u0940 \u0938\u0947 \u092b\u094b\u091f\u094b \u091a\u0941\u0928\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f"
+          "photosPermission": "गैलरी से फोटो चुनने के लिए"
         }
       ],
       [
         "expo-media-library",
         {
-          "savePhotosPermission": "\u0936\u0940\u091f \u0917\u0948\u0932\u0930\u0940 \u092e\u0947\u0902 \u0938\u0947\u0935 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f",
+          "savePhotosPermission": "शीट गैलरी में सेव करने के लिए",
           "isAccessMediaLocationEnabled": false
         }
       ]

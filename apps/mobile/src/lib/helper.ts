@@ -35,7 +35,8 @@ async function call<T>(ms: number, url: string, init: RequestInit = {}): Promise
     const text = await r.text();
     return { status: r.status, body: (text ? JSON.parse(text) : {}) as T };
   } catch (e) {
-    throw new TransportError(String((e as Error).message || e));
+    // TIMEOUT = nothing answered (wrong IP / other network / blocked); NETWORK = refused or no route.
+    throw new TransportError(ac.signal.aborted ? 'TIMEOUT' : `NETWORK: ${String((e as Error).message || e)}`);
   } finally { clearTimeout(t); }
 }
 
@@ -57,7 +58,8 @@ export async function helperPairCode(host: string, code: string, port = HELPER_P
   const r = await call<{ token?: string; helper_id?: string }>(4000, `http://${host}:${port}/pair`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
   });
-  if (r.status !== 200 || !r.body.token) throw new PrinterError('UNKNOWN', 'PAIR_CODE');
+  if (r.status === 403) throw new PrinterError('UNKNOWN', 'BAD_CODE');
+  if (r.status !== 200 || !r.body.token) throw new TransportError(`HTTP ${r.status}`);
   return { host, port, token: r.body.token, helper_id: r.body.helper_id };
 }
 

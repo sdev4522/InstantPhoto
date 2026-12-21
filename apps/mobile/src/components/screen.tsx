@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { FadeIn, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,18 +67,22 @@ export function Screen({ children, title, subtitle, back = true, right, step, fo
           {step && <View style={col}><StepBar {...step} /></View>}
         </View>
       )}
+      {/* Keyboard: content + footer move above it; drag or tap on empty space hides it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[s.pad, col, { paddingTop: header ? 8 : ins.top + 12 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {children}
+        <ScrollView contentContainerStyle={[s.pad, col, { paddingTop: header ? 8 : ins.top + 12 }]} keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+          <Pressable onPress={Keyboard.dismiss} accessible={false} style={{ gap: 14 }}>{children}</Pressable>
         </ScrollView>
       ) : (
-        <View style={[s.pad, col, { flex: 1, paddingTop: header ? 8 : ins.top + 12 }]}>{children}</View>
+        <Pressable onPress={Keyboard.dismiss} accessible={false} style={[s.pad, col, { flex: 1, paddingTop: header ? 8 : ins.top + 12 }]}>{children}</Pressable>
       )}
       {footer ? (
         <View style={[s.footer, { paddingBottom: ins.bottom + 12, borderColor: colors.border, backgroundColor: colors.background }]}>
           <View style={[col, { gap: 10 }]}>{footer}</View>
         </View>
       ) : <View style={{ height: ins.bottom }} />}
+      </KeyboardAvoidingView>
     </View>
   );
 }

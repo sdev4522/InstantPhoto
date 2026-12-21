@@ -39,6 +39,7 @@ createServer((req, res) => {
   req.on('data', (c) => (body += c));
   req.on('end', () => {
     const url = req.url || '/';
+    console.log(`[mock] ${new Date().toLocaleTimeString()} ${req.socket.remoteAddress} ${req.method} ${url}`);
     if (url === '/pair' && req.method === 'POST') {
       const { code } = JSON.parse(body || '{}');
       return code === CODE ? send(res, 200, { token: TOKEN, helper_id: HELPER_ID }) : send(res, 403, { error_code: 'BAD_CODE' });
