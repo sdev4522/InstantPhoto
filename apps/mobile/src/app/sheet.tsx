@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
 import { sheetPicture } from '@/lib/render';
 import { COUNTS, layoutSheet, PAPERS, type PaperId } from '@/lib/sheet';
-import { setSession, setState, useSession, useStore } from '@/lib/store';
+import { setSession, setState, useSession, useStore, activeProfile } from '@/lib/store';
 import { usePhoto } from '@/lib/use-photo';
 
 export default function Sheet() {
@@ -23,8 +23,8 @@ export default function Sheet() {
   const photo = usePhoto();
   const count = useSession((s) => s.count);
   const paper = useSession((s) => s.paper);
-  const calib = useStore((s) => s.calib);
-  const L = useMemo(() => layoutSheet(paper, count), [paper, count]);
+  const calib = useStore((s) => activeProfile(s));
+  const L = useMemo(() => layoutSheet(paper, count, 'passport_in', calib.outer_margin_mm), [paper, count, calib.outer_margin_mm]);
   const page = useMemo(() => (photo ? sheetPicture(photo, L.pages[0], L.pageW, L.pageH, calib) : null), [photo, L, calib]);
 
   const maxW = Math.min(width, 560) - 80, maxH = 360;

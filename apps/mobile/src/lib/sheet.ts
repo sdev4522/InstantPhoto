@@ -16,8 +16,9 @@ export const PRESETS: Record<PresetId, { w: number; h: number; headRatio: number
 
 export const COUNTS = [4, 8, 12, 16, 32] as const;
 
-const MARGIN = 3; // printer-safe outer margin (most inkjets: ≤3 mm, or borderless)
-export const GAP = 1.5; // space between photos; cutting guide sits in the middle
+/** Default outer safe margin per paper (printer grip area); a printer profile can override it. */
+export const DEFAULT_MARGIN: Record<PaperId, number> = { '4x6': 4, a4: 8 };
+export const GAP = 1.2; // space between photos; cutting guide sits in the middle (4 mm margin still fits 8-up on 4×6)
 
 export interface Slot { x: number; y: number; w: number; h: number }
 export interface SheetLayout {
@@ -32,17 +33,17 @@ export interface SheetLayout {
   pages: Slot[][];
 }
 
-function fit(pageW: number, pageH: number, pw: number, ph: number) {
-  const cols = Math.floor((pageW - 2 * MARGIN + GAP) / (pw + GAP));
-  const rows = Math.floor((pageH - 2 * MARGIN + GAP) / (ph + GAP));
+function fit(pageW: number, pageH: number, pw: number, ph: number, m: number) {
+  const cols = Math.floor((pageW - 2 * m + GAP + 1e-6) / (pw + GAP));
+  const rows = Math.floor((pageH - 2 * m + GAP + 1e-6) / (ph + GAP));
   return { cols, rows, n: cols * rows };
 }
 
-export function layoutSheet(paper: PaperId, count: number, preset: PresetId = 'passport_in'): SheetLayout {
+export function layoutSheet(paper: PaperId, count: number, preset: PresetId = 'passport_in', margin = DEFAULT_MARGIN[paper]): SheetLayout {
   const p = PAPERS[paper];
   const { w: pw, h: ph } = PRESETS[preset];
-  const port = fit(p.w, p.h, pw, ph);
-  const land = fit(p.h, p.w, pw, ph);
+  const port = fit(p.w, p.h, pw, ph, margin);
+  const land = fit(p.h, p.w, pw, ph, margin);
   const landscape = land.n > port.n;
   const pageW = landscape ? p.h : p.w;
   const pageH = landscape ? p.w : p.h;

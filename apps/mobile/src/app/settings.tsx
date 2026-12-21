@@ -16,7 +16,7 @@ import { logoutServer } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
 import { COUNTS, PAPERS, type PaperId } from '@/lib/sheet';
-import { setState, useStore, type Bg, type Lang, type Persisted } from '@/lib/store';
+import { activeProfile, setState, useStore, type Bg, type Lang, type Persisted } from '@/lib/store';
 
 const SUPPORT_WA = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '';
 const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || '';
@@ -27,7 +27,7 @@ export default function Settings() {
   const { colors } = useKit();
   const lang = useStore((s) => s.lang);
   const pairing = useStore((s) => s.pairing);
-  const calib = useStore((s) => s.calib);
+  const prof = useStore((s) => activeProfile(s));
   const mobile = useStore((s) => s.mobile);
   const profile = useStore((s) => s.profile);
   const prefs = useStore((s) => s.prefs);
@@ -62,7 +62,8 @@ export default function Settings() {
           <Row icon="printer" tint={pairing ? '#10B981' : '#EF4444'} title={pairing ? (pairing.printer ?? 'PC Helper') : t.connectPrinter}
             subtitle={pairing ? `${pairing.host}:${pairing.port}` : t.printerOff} chevron onPress={() => router.push('/pair')} />
           {pairing && <Row icon="close" tint="#EF4444" title={t.unpair} onPress={() => setState({ pairing: null })} />}
-          <Row icon="sparkles" tint="#7C5CFF" title={t.calibration} value={`${calib.scale.toFixed(1)}%`} chevron onPress={() => router.push('/calibration')} />
+          <Row icon="id" tint="#0EA5E9" title={t.printers} value={`★ ${prof.name}`} chevron onPress={() => router.push('/printers')} />
+          <Row icon="sparkles" tint="#7C5CFF" title={t.calibration} value={prof.calibrated_at ? `${(prof.scale_correction * 100).toFixed(1)}%` : t.notCalibrated} chevron onPress={() => router.push('/calibration')} />
         </Group>
       </Enter>
 

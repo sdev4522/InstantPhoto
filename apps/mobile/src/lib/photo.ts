@@ -100,7 +100,7 @@ export function wipeFiles(uris: (string | null | undefined)[]) {
   }
 }
 
-export async function writePng(base64: string, name: string) {
+export async function writeB64(base64: string, name: string) {
   const f = new File(Paths.cache, name);
   if (f.exists) f.delete();
   f.create();

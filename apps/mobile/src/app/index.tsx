@@ -13,11 +13,14 @@ import { Screen, T, Tile } from '@/components/screen';
 import { Spinner } from '@/components/ui/spinner';
 import { refreshMe } from '@/lib/api';
 import { greeting } from '@/lib/greeting';
-import { helperStatus } from '@/lib/helper';
+import { helperStatus, rediscover } from '@/lib/helper';
+import { flushQueue } from '@/lib/print-job';
 import { useT } from '@/lib/i18n';
 import { alpha, useKit } from '@/lib/kit';
-import { resetSession, useStore } from '@/lib/store';
+import { resetSession, useStore, setState } from '@/lib/store';
 import { usePrepare } from '@/lib/use-pick';
+
+let lastScan = 0;
 
 /*
  * Layout follows how a counter operator actually uses the phone:
@@ -45,7 +48,18 @@ export default function Home() {
   useFocusEffect(useCallback(() => {
     let live = true;
     refreshMe();
-    const ping = async () => { const st = pairing ? await helperStatus(pairing) : null; if (live) setOnline(!!st?.ok); };
+    const ping = async () => {
+      let st = pairing ? await helperStatus(pairing) : null;
+      // PC got a new IP? find it by token (throttled: once per minute while offline)
+      if (pairing && !st && Date.now() - lastScan > 60000) {
+        lastScan = Date.now();
+        const moved = await rediscover(pairing);
+        if (moved) { setState({ pairing: moved }); st = await helperStatus(moved); }
+      }
+      if (!live) return;
+      setOnline(!!st?.ok);
+      if (st?.ok) flushQueue().catch(() => {}); // offline queue: send saved jobs as soon as the PC is back
+    };
     ping();
     const id = setInterval(ping, 8000);
     return () => { live = false; clearInterval(id); };
