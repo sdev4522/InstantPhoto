@@ -8,15 +8,13 @@ import { Group, Row } from '@/components/group';
 import { Icon } from '@/components/icons';
 import { Enter, PressScale } from '@/components/motion';
 import { Screen, T } from '@/components/screen';
-import { UpgradeCard } from '@/components/upgrade';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Switch } from '@/components/ui/switch';
 import { Dialog } from '@/components/ui/dialog';
 import { logoutServer } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
-import { COUNTS, PAPERS, type PaperId } from '@/lib/sheet';
-import { activeProfile, setState, useStore, type Bg, type Lang, type Persisted } from '@/lib/store';
+import { PAPERS } from '@/lib/sheet';
+import { activeProfile, setState, useStore, type Lang } from '@/lib/store';
 
 const SUPPORT_WA = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '';
 const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || '';
@@ -36,77 +34,65 @@ export default function Settings() {
   const jobs = useStore((s) => s.jobs.length);
   const [confirm, setConfirm] = useState(false);
 
-  const pref = <K extends keyof Persisted['prefs']>(k: K, v: Persisted['prefs'][K]) => setState((s) => ({ prefs: { ...s.prefs, [k]: v } }));
-  const def = (patch: Partial<Persisted['defaults']>) => setState((s) => ({ defaults: { ...s.defaults, ...patch } }));
+
+  const free = plan === 'free';
+  const lookLabel = { normal: t.lookNormal, studio: t.lookStudio, bright: t.lookBright }[prefs.look];
+  const printerOk = prof.route === 'ipp' ? !!prof.ipp : prof.route === 'system' || !!pairing;
+  const printerName = prof.route === 'ipp' ? prof.ipp?.model ?? prof.name : prof.route === 'system' ? t.routeSystem : pairing ? (pairing.printer ?? prof.printer_name_windows ?? 'PC Helper') : t.connectPrinter;
 
   return (
     <Screen title={t.settings}>
-      {/* Profile card */}
+      {/* 1. Who + plan, in one card */}
       <Enter i={0}>
         <PressScale onPress={() => router.push('/profile')} scaleTo={0.98}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 24, backgroundColor: colors.card, borderWidth: 0.5, borderColor: colors.border }}>
-          <Avatar name={profile.name} size={58} />
-          <View style={{ flex: 1 }}>
+          <Avatar name={profile.name} size={54} />
+          <View style={{ flex: 1, gap: 2 }}>
             <T size="lg" bold>{profile.name || t.addName}</T>
             <T muted size="sm">{profile.shop || `+91 ${mobile ?? ''}`}</T>
-            {!!profile.email && <T muted size="xs">{profile.email}</T>}
           </View>
-          <Icon name="chevron" size={20} color={colors.mutedForeground} />
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, backgroundColor: free ? colors.muted : '#FBBF2433' }}>
+            <T size="xs" bold>{plan.toUpperCase()}</T>
+          </View>
+          <Icon name="chevron" size={18} color={colors.mutedForeground} />
         </PressScale>
       </Enter>
 
-      <Enter i={1}><UpgradeCard /></Enter>
+      {free && (
+        <Enter i={1}>
+          <Group>
+            <Row icon="bolt" tint="#F59E0B" title={t.plans} subtitle={t.upgradeShort} chevron onPress={() => router.push('/plans')} />
+          </Group>
+        </Enter>
+      )}
 
-      <Enter i={1}>
-        <Group title={t.printerPairing}>
-          <Row icon="printer" tint={pairing || prof.route !== 'helper' ? '#10B981' : '#EF4444'} title={prof.route === 'ipp' ? t.routeIpp : pairing ? (pairing.printer ?? 'PC Helper') : t.connectPrinter}
-            subtitle={prof.route === 'ipp' && prof.ipp ? prof.ipp.model : pairing ? `${pairing.host}:${pairing.port}` : t.printerOff} chevron onPress={() => router.push('/printer-setup')} />
-          {pairing && <Row icon="close" tint="#EF4444" title={t.unpair} onPress={() => setState({ pairing: null })} />}
-          <Row icon="id" tint="#0EA5E9" title={t.printers} value={`★ ${prof.name}`} chevron onPress={() => router.push('/printers')} />
-          <Row icon="sparkles" tint="#7C5CFF" title={t.calibration} value={prof.calibrated_at ? `${(prof.scale_correction * 100).toFixed(1)}%` : t.notCalibrated} chevron onPress={() => router.push('/calibration')} />
-        </Group>
-      </Enter>
-
+      {/* 2. Printing: the things operators actually change */}
       <Enter i={2}>
         <Group title={t.printSection}>
-          <View style={{ padding: 14, gap: 10 }}>
-            <T size="sm" muted>{t.defaultPaper}</T>
-            <SegmentedControl value={defaults.paper} onValueChange={(v) => def({ paper: v as PaperId })}
-              options={(Object.keys(PAPERS) as PaperId[]).map((p) => ({ value: p, label: PAPERS[p].label }))} />
-            <T size="sm" muted>{t.defaultCount}</T>
-            <SegmentedControl value={String(defaults.count)} onValueChange={(v) => def({ count: Number(v) })}
-              options={COUNTS.map((c) => ({ value: String(c), label: String(c) }))} />
-            <T size="sm" muted>{t.defaultLook}</T>
-            <SegmentedControl value={prefs.look} onValueChange={(v) => pref('look', v as Persisted['prefs']['look'])}
-              options={[{ value: 'normal', label: t.lookNormal }, { value: 'studio', label: t.lookStudio }, { value: 'bright', label: t.lookBright }]} />
-            <T size="sm" muted>{t.defaultBg}</T>
-            <SegmentedControl value={defaults.bg} onValueChange={(v) => def({ bg: v as Bg })}
-              options={[{ value: 'white', label: t.white }, { value: 'blue', label: t.blue }, { value: 'normal', label: t.normal }]} />
-          </View>
-          <Row icon="sparkles" tint="#F59E0B" title={t.autoFixPref} subtitle={t.autoFixPrefSub} right={<Switch value={prefs.autoFix} onValueChange={(v) => pref('autoFix', v)} />} />
-          <Row icon="shield" tint="#10B981" title={t.autoDelete} subtitle={t.privacy} right={<Switch value={prefs.autoDelete} onValueChange={(v) => pref('autoDelete', v)} />} />
+          <Row icon="printer" tint={printerOk ? '#10B981' : '#EF4444'} title={t.printers} value={printerName} chevron
+            onPress={() => router.push(printerOk ? '/printers' : '/printer-setup')} />
+          <Row icon="sparkles" tint="#7C5CFF" title={t.calibration} value={prof.calibrated_at ? `✓ ${(prof.scale_correction * 100).toFixed(1)}%` : t.notCalibrated} chevron
+            onPress={() => router.push('/calibration')} />
+          <Row icon="image" tint="#0EA5E9" title={t.printDefaults} value={`${PAPERS[defaults.paper].label} · ${defaults.count} · ${lookLabel}`} chevron
+            onPress={() => router.push('/preferences')} />
         </Group>
       </Enter>
 
+      {/* 3. App: language inline (most used), the rest one tap away */}
       <Enter i={3}>
         <Group title={t.appSection}>
-          <View style={{ padding: 14, gap: 10 }}>
-            <T size="sm" muted>{t.language}</T>
-            <SegmentedControl value={lang} onValueChange={(v) => setState({ lang: v as Lang })} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} />
-            <T size="sm" muted>{t.theme}</T>
-            <SegmentedControl value={prefs.theme} onValueChange={(v) => pref('theme', v as Persisted['prefs']['theme'])}
-              options={[{ value: 'system', label: t.themeSystem }, { value: 'light', label: t.themeLight }, { value: 'dark', label: t.themeDark }]} />
-          </View>
-          <Row icon="bolt" tint="#0EA5E9" title={t.haptics} right={<Switch value={prefs.haptics} onValueChange={(v) => pref('haptics', v)} />} />
+          <Row icon="id" tint="#E11D48" title={t.language}
+            right={<View style={{ width: 150 }}><SegmentedControl value={lang} onValueChange={(v) => setState({ lang: v as Lang })} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'EN' }]} /></View>} />
+          <Row icon="shield" tint="#10B981" title={t.preferences} subtitle={t.preferencesSub} chevron onPress={() => router.push('/preferences')} />
         </Group>
       </Enter>
 
+      {/* 4. Everything else */}
       <Enter i={4}>
-        <Group title={t.account}>
-          <Row icon="user" tint="#E11D48" title={t.editProfile} chevron onPress={() => router.push('/profile')} />
-          <Row icon="bolt" tint="#F59E0B" title={t.plans} value={plan.toUpperCase()} chevron onPress={() => router.push('/plans')} />
+        <Group title={t.more}>
+          <Row icon="refresh" tint="#6366F1" title={t.history} value={jobs ? String(jobs) : undefined} chevron onPress={() => router.push('/history')} />
           <Row icon="gift" tint="#10B981" title={t.referral} chevron onPress={() => router.push('/referral')} />
-          <Row icon="refresh" tint="#6366F1" title={t.history} value={String(jobs)} chevron onPress={() => router.push('/history')} />
+          {!free && <Row icon="bolt" tint="#F59E0B" title={t.plans} value={plan.toUpperCase()} chevron onPress={() => router.push('/plans')} />}
           {!!SUPPORT_WA && <Row icon="user" tint="#22C55E" title={t.help} chevron onPress={() => Linking.openURL(`https://wa.me/${SUPPORT_WA}`)} />}
           {!!PRIVACY_URL && <Row icon="shield" tint="#64748B" title={t.privacyPolicy} chevron onPress={() => Linking.openURL(PRIVACY_URL)} />}
         </Group>

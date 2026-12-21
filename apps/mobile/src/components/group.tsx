@@ -36,7 +36,7 @@ export function Row({ icon, tint = '#E11D48', title, subtitle, value, right, che
         <Text style={{ color: danger ? colors.danger : colors.foreground, fontSize: 16, fontWeight: '600' }}>{title}</Text>
         {!!subtitle && <Text style={{ color: colors.mutedForeground, fontSize: 13, marginTop: 1 }}>{subtitle}</Text>}
       </View>
-      {!!value && <Text style={{ color: colors.mutedForeground, fontSize: 15 }} numberOfLines={1}>{value}</Text>}
+      {!!value && <Text style={{ color: colors.mutedForeground, fontSize: 15, flexShrink: 1, maxWidth: '55%', textAlign: 'right' }} numberOfLines={1}>{value}</Text>}
       {right}
       {chevron && <Icon name="chevron" size={18} color={colors.mutedForeground} />}
     </View>
