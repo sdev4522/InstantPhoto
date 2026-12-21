@@ -128,8 +128,8 @@ export { TEST };
  *   device px = DPI/25.4 · ( k·(R·p − C) + C + offset )      (R = rotation, C = page centre, k = scale correction)
  * photo=null draws the calibration test sheet.
  */
-export function sheetPicture(photo: Photo | null, slots: Slot[], pageW: number, pageH: number, calib: Calib) {
-  const rotate = pageW > pageH; // landscape layout → portrait paper
+export function sheetPicture(photo: Photo | null, slots: Slot[], pageW: number, pageH: number, calib: Calib, preview = false) {
+  const rotate = !preview && pageW > pageH; // landscape layout → portrait paper (print only; the preview stays as the operator reads it)
   const PW = rotate ? pageH : pageW, PH = rotate ? pageW : pageH; // physical portrait page (mm)
   const W = Math.round(mmToPx(PW));
   const H = Math.round(mmToPx(PH));

@@ -29,9 +29,7 @@ function Gate() {
 
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', fullScreenGestureEnabled: false }}>
-      {/* Sliders live here: horizontal drags must never trigger swipe-back. Back button still works. */}
-      <Stack.Screen name="edit" options={{ gestureEnabled: false }} />
-      <Stack.Screen name="calibration" options={{ gestureEnabled: false }} />
+      {/* Swipe-back is edge-only (fullScreenGestureEnabled false), so sliders/crop in the middle never trigger it. */}
       <Stack.Screen name="plans" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: true }} />
       <Stack.Screen name="camera" options={{ animation: 'fade' }} />
       <Stack.Screen name="login" options={{ animation: 'fade' }} />

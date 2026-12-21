@@ -57,7 +57,8 @@ export function Screen({ children, title, subtitle, back = true, right, step, fo
       {header && (
         <View style={{ paddingTop: ins.top + 6, backgroundColor: colors.background }}>
           <View style={[s.head, col]}>
-            {back && router.canGoBack() ? <IconButton name="back" label="Back" onPress={() => router.back()} /> : null}
+            {/* Always a way back: pop if there is history, else go Home (e.g. after a router.replace). */}
+            {back ? <IconButton name="back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
             <View style={{ flex: 1 }}>
               {!!title && <Animated.Text entering={FadeIn.duration(250)} numberOfLines={1} style={[s.title, { color: colors.foreground }]}>{title}</Animated.Text>}
               {!!subtitle && <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 13 }}>{subtitle}</Text>}
