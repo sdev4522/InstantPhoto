@@ -54,7 +54,7 @@ export async function preparePhoto(rawUri: string): Promise<{ hints: PhotoHint[]
   if (q) {
     if (q.clipLo > 0.05 || q.L < 25) hints.push('lowLight');
     if (q.clipHi > 0.02) hints.push('shine');
-    if (q.sharp < 12) hints.push('blurry');
+    if (q.sharp < 40) hints.push('blurry'); // calibrated: sharp faces 290–1700, Gaussian σ8 blur 9–230
   }
   if (crop.w < 500) hints.push('smallPhoto'); // 35 mm @ 300 DPI needs 413 px; below ~500 the print goes soft
 

@@ -178,14 +178,15 @@ half4 main(float2 p) {
   // Lighting region reaches down over the neck so the face never looks like a brighter mask.
   float2 qn = float2(q.x, q.y > 0.0 ? q.y * 0.55 : q.y);
   float feather = 1.0 - smoothstep(0.8, 1.45, length(qn));
-  float lightMask = feather * (0.35 + 0.65 * skinSoft);
+  float lightMask = feather * (0.12 + 0.88 * skinSoft); // background/hair barely touched
   float sideLift = side >= 0.0 ? side * (1.0 - smoothstep(-0.6, 0.6, q.x)) : -side * smoothstep(-0.6, 0.6, q.x);
   float eyeBand = (1.0 - smoothstep(0.0, 0.14, abs(q.y + 0.12))) * (1.0 - smoothstep(0.25, 0.6, abs(q.x)));
   float dL = (lift + sideLift + underEye * 6.0 * eyeBand) * lightMask;
   float w = clamp(pow(1.0 - Lb / 100.0, 2.0) * faceNorm, 0.0, 1.6);
   float Lb2 = clamp(Lb + dL * w, 0.0, 100.0);
   float3 lin = toLin(o);
-  lin *= lToY(Lb2) / Yb;
+  // Gain capped: near dark backgrounds the base is dark and an uncapped ratio would blow up noise.
+  lin *= clamp(lToY(Lb2) / Yb, 1.0 / 1.6, 1.6);
   // Brighter skin reads more saturated (looks orange/pink): give back a little chroma, tone stays the same.
   float desat = clamp((Lb2 - Lb) * 0.006, 0.0, 0.12);
   float Yl = dot(lin, float3(0.2126, 0.7152, 0.0722));
