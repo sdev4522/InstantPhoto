@@ -1,17 +1,19 @@
 import { useForm } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
 import { Layout } from '@/components/layout';
-import { Badge, Button, Card, CardHeader, Input, Label, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Confirm, Input, Label, Select, Textarea } from '@/components/ui';
+import { useState } from 'react';
 import { num } from '@/lib/utils';
 
 export default function Broadcast({ reachable }: { reachable: number }) {
   const f = useForm({ title: '', body: '', audience: 'all' });
+  const [ask, setAsk] = useState(false);
   return (
     <Layout title="Broadcast" subtitle="Push a message to shop phones">
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="New message" action={<Badge tone="amber">FCM stub</Badge>} />
-          <form className="space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); if (confirm(`Send to ${f.data.audience} shops?`)) f.post('/console/broadcast', { onSuccess: () => f.reset() }); }}>
+          <form className="space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); setAsk(true); }}>
             <div><Label error={f.errors.audience}>Audience</Label><Select value={f.data.audience} onChange={(e) => f.setData('audience', e.target.value)}><option value="all">All shops</option><option value="free">Free plan</option><option value="paid">Paid plans</option></Select></div>
             <div><Label hint={`${f.data.title.length}/60`} error={f.errors.title}>Title</Label><Input maxLength={60} value={f.data.title} onChange={(e) => f.setData('title', e.target.value)} placeholder="नया फीचर: Wi-Fi से सीधा प्रिंट" /></div>
             <div><Label hint={`${f.data.body.length}/240`} error={f.errors.body}>Message</Label><Textarea maxLength={240} value={f.data.body} onChange={(e) => f.setData('body', e.target.value)} /></div>
@@ -32,6 +34,8 @@ export default function Broadcast({ reachable }: { reachable: number }) {
           </div>
         </div>
       </div>
+      <Confirm open={ask} onClose={() => setAsk(false)} confirmLabel="Send" title={`Send to ${f.data.audience === 'all' ? 'all' : f.data.audience} shops?`} body="Push notifications cannot be recalled."
+        onConfirm={() => f.post('/console/broadcast', { onSuccess: () => f.reset() })} />
     </Layout>
   );
 }

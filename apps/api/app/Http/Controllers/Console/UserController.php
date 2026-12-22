@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminActivity;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\QuotaService;
@@ -10,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
@@ -23,8 +25,8 @@ class UserController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('mobile', 'like', "%{$q}%")
                 ->orWhere('name', 'like', "%{$q}%")->orWhere('shop_name', 'like', "%{$q}%")->orWhere('city', 'like', "%{$q}%")
                 ->orWhere('referral_code', $q)))
-            ->when($status !== '', fn ($w) => $w->where('status', $status))
-            ->latest('id')
+            ->when($status !== '', fn ($w) => $w->where('status', $status), fn ($w) => $w->where('status', '!=', 'deleted'))
+            ->when($request->query('sort') === 'prints', fn ($w) => $w->orderByDesc('prints'), fn ($w) => $w->latest('id'))
             ->paginate(25)->withQueryString()
             ->through(fn (User $u) => [
                 ...$u->only(['id', 'name', 'shop_name', 'mobile', 'city', 'status']),
@@ -34,7 +36,23 @@ class UserController extends Controller
                 'created_at' => $u->created_at?->toDateString(),
             ]);
 
-        return Inertia::render('Users/Index', ['users' => $users, 'filters' => ['q' => $q, 'status' => $status]]);
+        return Inertia::render('Users/Index', ['users' => $users, 'filters' => ['q' => $q, 'status' => $status, 'sort' => (string) $request->query('sort', '')]]);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        AdminActivity::record($request, 'shops.exported');
+
+        return response()->streamDownload(function () {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['id', 'shop', 'name', 'mobile', 'city', 'state', 'plan', 'quota', 'status', 'joined']);
+            User::query()->where('status', '!=', 'deleted')->with('activeSubscription')->chunkById(500, function ($users) use ($out) {
+                foreach ($users as $u) {
+                    fputcsv($out, [$u->id, $u->shop_name, $u->name, $u->mobile, $u->city, $u->state, $u->currentPlan(), $u->quotaBalance(), $u->status, $u->created_at?->toDateString()]);
+                }
+            });
+            fclose($out);
+        }, 'shops-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv']);
     }
 
     public function show(User $user): Response
@@ -60,7 +78,8 @@ class UserController extends Controller
     public function quota(Request $request, User $user, QuotaService $quota): RedirectResponse
     {
         $v = $request->validate(['sheets' => ['required', 'integer', 'between:-500,500', 'not_in:0'], 'note' => ['nullable', 'string', 'max:120']]);
-        $quota->adjust($user, 'admin_adjust', $v['sheets'], 'admin:'.$request->user('admin')->id.($v['note'] ? ' '.$v['note'] : ''));
+        $quota->adjust($user, 'admin_adjust', $v['sheets'], 'admin:'.$request->user('admin')->id.(! empty($v['note']) ? ' '.$v['note'] : ''));
+        AdminActivity::record($request, 'shop.quota', $user, ['sheets' => $v['sheets'], 'note' => $v['note'] ?? null]);
 
         return back()->with('ok', ($v['sheets'] > 0 ? '+' : '').$v['sheets'].' sheets');
     }
@@ -73,6 +92,8 @@ class UserController extends Controller
             Subscription::query()->create(['user_id' => $user->id, 'plan' => $v['plan'], 'status' => 'active', 'starts_at' => now(), 'ends_at' => now()->addDays($v['days'] ?? 30)]);
         }
 
+        AdminActivity::record($request, 'shop.plan', $user, ['plan' => $v['plan'], 'days' => $v['days'] ?? 30]);
+
         return back()->with('ok', 'Plan → '.strtoupper($v['plan']));
     }
 
@@ -82,6 +103,7 @@ class UserController extends Controller
         if ($user->isBlocked()) {
             $user->tokens()->delete();
         }
+        AdminActivity::record($request, $user->isBlocked() ? 'shop.blocked' : 'shop.unblocked', $user);
 
         return back()->with('ok', $user->isBlocked() ? 'Blocked (logged out everywhere)' : 'Unblocked');
     }

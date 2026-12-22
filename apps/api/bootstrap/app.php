@@ -16,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->throttleApi();
-        // Console (admin v2) guards. Filament (/admin) handles its own redirects.
+        // Console (admin) guards.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('console', 'console/*') ? route('console.login') : null);
         $middleware->redirectUsersTo(fn (Request $request) => $request->is('console', 'console/*') ? url('/console') : '/');
     })

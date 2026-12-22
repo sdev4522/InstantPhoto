@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminActivity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,8 +32,11 @@ class AuthController extends Controller
         }
         RateLimiter::clear($key);
         $request->session()->regenerate();
+        $admin = Auth::guard('admin')->user();
+        $admin->forceFill(['last_login_at' => now()])->save();
+        AdminActivity::record($request, 'auth.login', $admin);
 
-        return redirect()->intended(route('console.dashboard'));
+        return redirect()->intended($admin->isSuperAdmin() ? route('console.dashboard') : route('console.users'));
     }
 
     public function logout(Request $request): RedirectResponse

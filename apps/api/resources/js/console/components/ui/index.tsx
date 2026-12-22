@@ -1,6 +1,6 @@
 /* shadcn/ui-style primitives (copied pattern, no runtime dependency on a UI kit). */
 import { cva, type VariantProps } from 'class-variance-authority';
-import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
 const button = cva(
@@ -24,7 +24,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
   ({ className, variant, size, ...p }, ref) => <button ref={ref} className={cn(button({ variant, size }), className)} {...p} />,
 );
 
-export const Card = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div className={cn('rounded-lg border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)]', className)} {...p} />;
+export const Card = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div className={cn('card-glow rounded-xl border bg-card', className)} {...p} />;
 export const CardHeader = ({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) => (
   <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
     <div>
@@ -79,7 +79,69 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
         </thead>
         <tbody className="[&>tr]:border-b [&>tr:last-child]:border-0 [&>tr:hover]:bg-accent/50 [&_td]:px-5 [&_td]:py-3">{children}</tbody>
       </table>
-      {empty && <p className="px-5 py-12 text-center text-sm text-muted-foreground">Nothing here yet.</p>}
+      {empty && <Empty title="Nothing here yet" hint="Try a different filter or date range." />}
+    </div>
+  );
+}
+
+/* ── Overlays ─────────────────────────────────────────────────────────── */
+
+export function Modal({ open, onClose, children, className }: { open: boolean; onClose: () => void; children: ReactNode; className?: string }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div role="dialog" aria-modal className={cn('pop relative w-full max-w-md rounded-xl border bg-card shadow-2xl', className)}>{children}</div>
+    </div>
+  );
+}
+
+export function Confirm({ open, onClose, onConfirm, title, body, confirmLabel = 'Confirm', danger }: {
+  open: boolean; onClose: () => void; onConfirm: () => void; title: string; body?: ReactNode; confirmLabel?: string; danger?: boolean;
+}) {
+  return (
+    <Modal open={open} onClose={onClose}>
+      <div className="p-5">
+        <h3 className="font-semibold">{title}</h3>
+        {body && <div className="mt-1.5 text-sm text-muted-foreground">{body}</div>}
+      </div>
+      <div className="flex justify-end gap-2 border-t bg-muted/40 px-5 py-3">
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant={danger ? 'danger' : 'primary'} onClick={() => { onConfirm(); onClose(); }} autoFocus>{confirmLabel}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+export const Kbd = ({ children }: { children: ReactNode }) => (
+  <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground">{children}</kbd>
+);
+
+export function Tabs<T extends string | number>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="inline-flex rounded-lg border bg-muted/50 p-0.5">
+      {options.map((o) => (
+        <button key={String(o.value)} onClick={() => onChange(o.value)}
+          className={cn('rounded-md px-3 py-1 text-xs font-medium transition-all', o.value === value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Empty({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
+      {icon && <div className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">{icon}</div>}
+      <div className="text-sm font-medium">{title}</div>
+      {hint && <div className="max-w-sm text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminActivity;
 use App\Models\AppConfig;
 use App\Models\Device;
 use App\Models\Payment;
@@ -114,7 +115,7 @@ class OpsController extends Controller
         foreach ($v as $key => $value) {
             AppConfig::query()->updateOrCreate(['key' => $key], ['value' => $value]);
         }
-        Log::info('console.config_saved', ['admin' => $request->user('admin')->id, 'keys' => array_keys($v)]);
+        AdminActivity::record($request, 'config.saved', null, ['keys' => array_keys($v)]);
 
         return back()->with('ok', 'Saved. Apps pick it up on next launch.');
     }
@@ -135,6 +136,7 @@ class OpsController extends Controller
     {
         $v = $request->validate(['reply' => ['nullable', 'string', 'max:2000'], 'status' => ['required', 'in:open,resolved,closed']]);
         $ticket->fill(['reply' => $v['reply'] ?? $ticket->reply, 'status' => $v['status']])->save();
+        AdminActivity::record($request, 'ticket.updated', $ticket, ['status' => $v['status']]);
 
         return back()->with('ok', 'Ticket #'.$ticket->id.' updated');
     }
@@ -149,7 +151,7 @@ class OpsController extends Controller
         $v = $request->validate(['title' => ['required', 'string', 'max:60'], 'body' => ['required', 'string', 'max:240'], 'audience' => ['required', 'in:all,free,paid']]);
         $n = Device::query()->whereNotNull('fcm_token')->count();
         // FCM not wired yet (stub): log only. Replace with a queued job when FCM credentials exist.
-        Log::info('console.broadcast_stub', ['admin' => $request->user('admin')->id, ...$v, 'devices' => $n]);
+        AdminActivity::record($request, 'broadcast.sent', null, [...$v, 'devices' => $n, 'stub' => true]);
 
         return back()->with('ok', "Stub: logged for {$n} devices (FCM not connected yet)");
     }

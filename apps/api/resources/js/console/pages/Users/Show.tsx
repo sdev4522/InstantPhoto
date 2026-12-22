@@ -1,7 +1,8 @@
-import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Ban, CheckCircle2 } from 'lucide-react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { Ban, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
 import { Layout } from '@/components/layout';
-import { Badge, Button, Card, CardHeader, Input, Label, Select, statusTone, Table } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Confirm, Input, Label, Select, statusTone, Table } from '@/components/ui';
 import { date, inr, type Shared } from '@/lib/utils';
 
 type Props = {
@@ -18,10 +19,11 @@ export default function UserShow({ user, devices, jobs, ledger, payments, ticket
   const quota = useForm({ sheets: 20, note: '' });
   const plan = useForm({ plan: user.plan, days: 30 });
   const blocked = user.status === 'blocked';
+  const [ask, setAsk] = useState(false);
 
   return (
     <Layout title={user.shop_name || user.name || 'Unnamed shop'} subtitle={`+91 ${user.mobile} · ${[user.city, user.state].filter(Boolean).join(', ') || 'no city'} · joined ${date(user.created_at)}`}
-      actions={<Link href="/console/users"><Button variant="ghost" size="sm"><ArrowLeft /> Shops</Button></Link>}>
+      back={{ href: '/console/users', label: 'Shops' }}>
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5">
           <div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Plan</span><Badge tone={user.plan === 'free' ? 'neutral' : 'rose'}>{user.plan.toUpperCase()}</Badge></div>
@@ -34,7 +36,7 @@ export default function UserShow({ user, devices, jobs, ledger, payments, ticket
             <dt className="text-muted-foreground">Phones</dt><dd>{devices.map((d) => `${d.platform} ${d.app_version ?? ''}`).join(', ') || '—'}</dd>
           </dl>
           <Button variant={blocked ? 'outline' : 'danger'} size="sm" className="mt-5 w-full"
-            onClick={() => confirm(blocked ? 'Unblock this shop?' : 'Block this shop? They will be logged out on all phones.') && router.post(`/console/users/${user.id}/block`, {}, { preserveScroll: true })}>
+            onClick={() => setAsk(true)}>
             {blocked ? <><CheckCircle2 /> Unblock</> : <><Ban /> Block shop</>}
           </Button>
         </Card>
@@ -100,6 +102,9 @@ export default function UserShow({ user, devices, jobs, ledger, payments, ticket
           </Table>
         </Card>
       </div>
+      <Confirm open={ask} onClose={() => setAsk(false)} danger={!blocked} confirmLabel={blocked ? 'Unblock' : 'Block shop'}
+        title={blocked ? 'Unblock this shop?' : 'Block this shop?'} body={blocked ? 'They can sign in again.' : 'They are logged out on every phone immediately and cannot sign in.'}
+        onConfirm={() => router.post(`/console/users/${user.id}/block`, {}, { preserveScroll: true })} />
     </Layout>
   );
 }

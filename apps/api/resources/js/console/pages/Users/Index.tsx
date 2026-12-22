@@ -1,17 +1,18 @@
-import { Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Download, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Layout, Pager } from '@/components/layout';
-import { Badge, Card, Input, Select, statusTone, Table } from '@/components/ui';
-import { num, type Paginated } from '@/lib/utils';
+import { Badge, Button, Card, Input, Select, statusTone, Table } from '@/components/ui';
+import { num, type Paginated, type Shared } from '@/lib/utils';
 
 type U = { id: number; name: string | null; shop_name: string | null; mobile: string; city: string | null; status: string; plan: string; quota: number; prints: number; created_at: string };
 
-export default function UsersIndex({ users, filters }: { users: Paginated<U>; filters: { q: string; status: string } }) {
+export default function UsersIndex({ users, filters }: { users: Paginated<U>; filters: { q: string; status: string; sort: string } }) {
   const [q, setQ] = useState(filters.q);
   const go = (patch: Partial<typeof filters>) => router.get('/console/users', { ...filters, q, ...patch }, { preserveState: true, replace: true });
   return (
-    <Layout title="Shops" subtitle={`${num(users.total)} CSC shops`}>
+    <Layout title="Shops" subtitle={`${num(users.total)} CSC shops`}
+      actions={usePage<Shared>().props.admin?.role === 'super_admin' && <a href="/console/users-export"><Button variant="outline" size="sm"><Download /> CSV</Button></a>}>
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); go({}); }} className="flex flex-wrap gap-3 border-b p-4">
           <div className="relative min-w-60 flex-1">
@@ -20,6 +21,9 @@ export default function UsersIndex({ users, filters }: { users: Paginated<U>; fi
           </div>
           <Select className="w-36" value={filters.status} onChange={(e) => go({ status: e.target.value })}>
             <option value="">All status</option><option value="active">Active</option><option value="blocked">Blocked</option>
+          </Select>
+          <Select className="w-40" value={filters.sort} onChange={(e) => go({ sort: e.target.value })}>
+            <option value="">Newest first</option><option value="prints">Most prints</option>
           </Select>
         </form>
         <Table head={['Shop', 'Mobile', 'Plan', 'Quota', 'Prints', 'Status', 'Joined']} empty={!users.data.length}>
