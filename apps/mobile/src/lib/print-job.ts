@@ -303,9 +303,14 @@ export async function sharePdf(pdf: string) {
 }
 
 export async function saveToGallery(r: Rendered) {
-  const perm = await MediaLibrary.requestPermissionsAsync(true);
-  if (!perm.granted) throw new Error('permission');
-  for (const f of r.files) await MediaLibrary.Asset.create(f);
+  // Write-only access (no READ_MEDIA_* — Play photo policy). If a device still refuses, fall back to the share sheet.
+  const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => ({ granted: false }));
+  if (!perm.granted) return sharePdf(r.pdf);
+  try {
+    for (const f of r.files) await MediaLibrary.Asset.create(f);
+  } catch {
+    await sharePdf(r.pdf);
+  }
 }
 
 export function rememberLast(r: Rendered) {

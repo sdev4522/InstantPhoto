@@ -10,14 +10,15 @@ import { Enter, PressScale } from '@/components/motion';
 import { Screen, T } from '@/components/screen';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Dialog } from '@/components/ui/dialog';
-import { logoutServer } from '@/lib/api';
+import { API_URL, deleteAccount, logoutServer } from '@/lib/api';
+import { toast } from '@/components/ui/toast';
 import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
 import { PAPERS } from '@/lib/sheet';
 import { activeProfile, setState, useStore, type Lang } from '@/lib/store';
 
 const SUPPORT_WA = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '';
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || '';
+const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || (API_URL ? `${API_URL}/privacy` : '');
 
 export default function Settings() {
   const t = useT();
@@ -33,6 +34,7 @@ export default function Settings() {
   const plan = useStore((s) => s.plan);
   const jobs = useStore((s) => s.jobs.length);
   const [confirm, setConfirm] = useState(false);
+  const [del, setDel] = useState(false);
 
 
   const free = plan === 'free';
@@ -101,11 +103,15 @@ export default function Settings() {
       <Enter i={5}>
         <Group footer={`${t.version} ${Constants.expoConfig?.version ?? '1.0.0'}`}>
           <Row icon="close" tint="#EF4444" title={t.logout} danger onPress={() => setConfirm(true)} />
+          <Row icon="shield" tint="#64748B" title={t.deleteAccount} subtitle={t.deleteAccountSub} onPress={() => setDel(true)} />
         </Group>
       </Enter>
 
       <Dialog open={confirm} onOpenChange={setConfirm} tone="danger" variant="destructive" title={t.logoutConfirm}
         confirmLabel={t.logout} cancelLabel={t.cancel} onConfirm={() => { logoutServer(); }} />
+      <Dialog open={del} onOpenChange={setDel} tone="danger" variant="destructive" title={t.deleteAccountConfirm} description={t.deleteAccountHint}
+        confirmLabel={t.deleteAccount} cancelLabel={t.cancel}
+        onConfirm={() => { deleteAccount().catch((e: Error) => toast.error(e.message)); }} />
     </Screen>
   );
 }

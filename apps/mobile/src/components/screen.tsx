@@ -91,7 +91,8 @@ export function Screen({ children, title, subtitle, back = true, right, step, fo
 export function T({ children, size = 'md', muted, bold, style, color }: { children: ReactNode; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl'; muted?: boolean; bold?: boolean; style?: TextStyle; color?: string }) {
   const { colors, text } = useKit();
   return (
-    <Text style={[text[size], { color: color ?? (muted ? colors.mutedForeground : colors.foreground) }, bold && { fontWeight: '700' }, style]}>
+    // Respect large system fonts (common on budget phones) but cap so fixed layouts never break.
+    <Text maxFontSizeMultiplier={1.35} style={[text[size], { color: color ?? (muted ? colors.mutedForeground : colors.foreground) }, bold && { fontWeight: '700' }, style]}>
       {children}
     </Text>
   );

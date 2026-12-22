@@ -55,7 +55,7 @@ class DashboardController extends Controller
                 'paid_active' => $activeCount,
                 'conversion_pct' => $users ? round($paidEver * 100 / $users, 1) : 0,
                 'churn_pct' => ($activeCount + $churned) ? round($churned * 100 / ($activeCount + $churned), 1) : 0,
-                'revenue_30d' => (float) Payment::query()->where('status', 'captured')->where('created_at', '>=', $now->copy()->subDays(30))->sum('amount'),
+                'revenue_30d' => (float) Payment::query()->whereIn('status', ['paid', 'captured'])->where('created_at', '>=', $now->copy()->subDays(30))->sum('amount'),
                 'open_tickets' => SupportTicket::query()->where('status', 'open')->count(),
             ],
             'series' => $series,

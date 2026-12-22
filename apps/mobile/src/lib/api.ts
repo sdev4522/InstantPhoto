@@ -4,11 +4,20 @@ import * as Crypto from 'expo-crypto';
 
 import { getState, setState, type Persisted, type PrintJob } from './store';
 
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
 export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || '';
-export const stubMode = !API_URL;
+// Stub mode is a dev convenience only: a release build without an API must never hand out free local quota.
+export const stubMode = !API_URL && __DEV__;
+// Release builds talk to the API over HTTPS only (OTP, tokens). Plain http is allowed for the LAN printer/Helper, not here.
+const insecure = !__DEV__ && !API_URL.startsWith('https://');
+
+export class AuthError extends Error {}
 const GRACE = 5;
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (insecure) throw new Error('Server not configured');
   const token = getState().token;
   const r = await fetch(`${API_URL}/api${path}`, {
     ...init,
@@ -20,6 +29,14 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
   const body = await r.json().catch(() => ({}));
+  if (r.status === 401 && token && !path.startsWith('/auth/')) {
+    setState({ token: null }); // revoked / expired / account deleted → back to login
+    throw new AuthError(body?.message || 'Session expired');
+  }
+  if (r.status === 403 && body?.error === 'account_blocked') {
+    setState({ token: null });
+    throw new AuthError(body.message);
+  }
   if (!r.ok) throw new Error(body?.message || `HTTP ${r.status}`);
   return body as T;
 }
@@ -35,7 +52,11 @@ export async function verifyOtp(mobile: string, otp: string) {
     setState({ token: 'stub', mobile, referralCode: code });
     return;
   }
-  const r = await call<{ token: string }>('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ mobile, otp }) });
+  // device_id lets the server give the free sheets once per phone (not per new SIM).
+  const r = await call<{ token: string }>('/auth/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({ mobile, otp, device_id: getState().deviceId, platform: Platform.OS === 'ios' ? 'ios' : 'android', app_version: Constants.expoConfig?.version }),
+  });
   setState({ token: r.token, mobile });
   await refreshMe();
 }
@@ -129,6 +150,12 @@ export async function startUpgrade(plan: 'basic' | 'pro') {
   if (stubMode) return { ok: false as const };
   await call('/subscription/create', { method: 'POST', body: JSON.stringify({ plan, method: 'play_store' }) });
   return { ok: true as const };
+}
+
+/** Play / App Store requirement: in-app account deletion. Server anonymises the account; local data is wiped. */
+export async function deleteAccount() {
+  if (!stubMode) await call('/me', { method: 'DELETE' });
+  setState({ token: null, mobile: null, pairing: null, jobs: [], profile: { name: '', shop: '', email: '', city: '', state: '' } });
 }
 
 export async function logoutServer() {

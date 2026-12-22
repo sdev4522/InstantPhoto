@@ -20,7 +20,12 @@ return [
     | Phase 4 will wire Razorpay and Google Play Billing. Keep "stub" for dev
     | or "unconfigured" to return 501 on live verification calls.
     */
-    'payment_driver' => env('TURANTPHOTO_PAYMENT_DRIVER', 'stub'),
+    'review_mobile' => env('TURANTPHOTO_REVIEW_MOBILE'),
+    'review_otp' => env('TURANTPHOTO_REVIEW_OTP'),
+    'support_email' => env('TURANTPHOTO_SUPPORT_EMAIL'),
+    'support_whatsapp' => env('TURANTPHOTO_SUPPORT_WHATSAPP'),
+
+    'payment_driver' => env('TURANTPHOTO_PAYMENT_DRIVER', env('APP_ENV') === 'production' ? 'unconfigured' : 'stub'),
 
     /*
     |--------------------------------------------------------------------------

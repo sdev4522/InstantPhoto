@@ -61,7 +61,8 @@ class SubscriptionController extends Controller
             'play_purchase_token' => ['nullable', 'string', 'max:512'],
         ]);
 
-        if (config('turantphoto.payment_driver', 'stub') !== 'stub') {
+        // The stub marks payments paid without any gateway proof: dev/staging only, never production.
+        if (config('turantphoto.payment_driver') !== 'stub' || app()->environment('production')) {
             return response()->json([
                 'message' => 'Live payment verification is not configured yet (Phase 4).',
                 'error' => 'payment_gateway_unconfigured',

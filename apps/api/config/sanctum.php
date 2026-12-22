@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // 180 days: shops stay signed in, but a lost/stolen phone's token does not live forever.
+    'expiration' => (int) env('SANCTUM_EXPIRATION_MINUTES', 60 * 24 * 180),
 
     /*
     |--------------------------------------------------------------------------

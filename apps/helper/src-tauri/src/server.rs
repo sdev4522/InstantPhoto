@@ -45,7 +45,17 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/v1/jobs/{id}/resume", post(job_resume))
         .route("/v1/jobs/{id}/reprint", post(job_reprint))
         .layer(DefaultBodyLimit::max(MAX_SHEET_BYTES + 64 * 1024))
+        .layer(axum::middleware::from_fn(no_browsers))
         .with_state(core)
+}
+
+/// The phone app's native HTTP stack never sends `Origin`; browsers always do on cross-site requests.
+/// Refusing them stops any web page open on a shop PC/phone (CSRF, DNS rebinding) from talking to the Helper.
+async fn no_browsers(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if req.headers().contains_key("origin") || req.headers().contains_key("sec-fetch-site") {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden", "message_hi": "ब्राउज़र से Helper नहीं चलता, TurantPhoto ऐप से जोड़ें" }))).into_response();
+    }
+    next.run(req).await
 }
 
 /// Bind the first free port in 47821..=47830 (spec §2.1) on all interfaces (Wi-Fi, LAN, phone hotspot).
@@ -404,6 +414,16 @@ mod tests {
         assert_eq!(st, 200);
         assert_eq!(v["protocol_version"], 1);
         assert!(v.get("printer_name").is_none());
+    }
+
+    #[tokio::test]
+    async fn browser_requests_are_refused() {
+        let (c, _d) = core();
+        let (st, v) = call(&c, Request::get("/v1/health").header("origin", "http://evil.example").body(Body::empty()).unwrap()).await;
+        assert_eq!(st, 403);
+        assert_eq!(v["error"], "forbidden");
+        let (st, _) = call(&c, Request::get("/v1/health").body(Body::empty()).unwrap()).await;
+        assert_eq!(st, 200);
     }
 
     #[tokio::test]

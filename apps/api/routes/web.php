@@ -12,6 +12,17 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+// Public legal pages linked from the app and the Play Store listing (privacy policy + account deletion URL).
+$legal = fn (string $view) => fn () => view("legal.{$view}", [
+    'updated' => '22 Dec 2026',
+    'contact' => collect([
+        config('turantphoto.support_email') ? '<a href="mailto:'.e(config('turantphoto.support_email')).'">'.e(config('turantphoto.support_email')).'</a>' : null,
+        config('turantphoto.support_whatsapp') ? '<a href="https://wa.me/'.e(config('turantphoto.support_whatsapp')).'">WhatsApp support</a>' : null,
+    ])->filter()->join(' or ') ?: 'support through the app',
+]);
+Route::get('/privacy', $legal('privacy'))->name('privacy');
+Route::get('/delete-account', $legal('delete-account'))->name('delete-account');
+
 /*
 | Admin v2 ("Console"): Inertia + React. Filament stays at /admin until this is signed off.
 */

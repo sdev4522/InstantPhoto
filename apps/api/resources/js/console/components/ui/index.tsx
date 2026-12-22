@@ -59,7 +59,7 @@ export const Badge = ({ tone = 'neutral', children }: { tone?: keyof typeof tone
 );
 
 export const statusTone = (s: string): keyof typeof tones =>
-  ({ done: 'green', captured: 'green', active: 'green', resolved: 'green', rewarded: 'green', first_print: 'blue', failed: 'red', blocked: 'red', open: 'amber', held: 'amber', unknown: 'amber', pending: 'amber', cancelled: 'neutral', closed: 'neutral' } as const)[s] ?? 'neutral';
+  ({ done: 'green', captured: 'green', paid: 'green', deleted: 'neutral', active: 'green', resolved: 'green', rewarded: 'green', first_print: 'blue', failed: 'red', blocked: 'red', open: 'amber', held: 'amber', unknown: 'amber', pending: 'amber', cancelled: 'neutral', closed: 'neutral' } as const)[s] ?? 'neutral';
 
 export const Switch = ({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) => (
   <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}

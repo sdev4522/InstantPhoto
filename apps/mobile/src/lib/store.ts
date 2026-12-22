@@ -142,18 +142,27 @@ const initial: Persisted = {
 
 const TOKEN_KEY = 'turant.helperToken';
 const newDeviceId = () => `d_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-/** Helper device token lives in Keychain/Keystore, not in AsyncStorage (spec §5.1). */
+const AUTH_KEY = 'turant.authToken';
+/** Secrets live in Keychain/Keystore, never in the SQLite kv file: Helper device token (spec §5.1) + API token. */
+function readSecret(key: string, plain: string | null | undefined): string {
+  try {
+    if (plain) { SecureStore.setItem(key, plain); return plain; } // migrate a v1 plain token once
+    return SecureStore.getItem(key) ?? '';
+  } catch { return plain ?? ''; }
+}
+function writeSecret(key: string, v: string | null | undefined) {
+  try {
+    if (v) SecureStore.setItem(key, v);
+    else SecureStore.deleteItemAsync(key).catch(() => {});
+  } catch { /* secure storage unavailable: secret stays in memory only */ }
+}
 function withSecrets(p: Persisted): Persisted {
   const deviceId = p.deviceId || newDeviceId();
-  if (!p.pairing) return { ...p, deviceId };
-  let token = p.pairing.token;
-  try {
-    if (token) SecureStore.setItem(TOKEN_KEY, token); // migrate a v1 plain token once
-    else token = SecureStore.getItem(TOKEN_KEY) ?? '';
-  } catch { /* keep in memory */ }
-  return { ...p, deviceId, pairing: { ...p.pairing, token } };
+  const token = readSecret(AUTH_KEY, p.token === 'secure' ? null : p.token) || null; // 'secure' = placeholder on disk
+  if (!p.pairing) return { ...p, deviceId, token };
+  return { ...p, deviceId, token, pairing: { ...p.pairing, token: readSecret(TOKEN_KEY, p.pairing.token) } };
 }
-const forDisk = (s: Persisted) => (s.pairing ? { ...s, pairing: { ...s.pairing, token: '' } } : s);
+const forDisk = (s: Persisted): Persisted => ({ ...s, token: s.token ? 'secure' : null, pairing: s.pairing ? { ...s.pairing, token: '' } : null });
 
 function load(): Persisted {
   return withSecrets(loadRaw());
@@ -233,14 +242,11 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 
 export function getState() { return state; }
 export function setState(patch: Partial<Persisted> | ((s: Persisted) => Partial<Persisted>)) {
-  const prevToken = state.pairing?.token;
+  const prevPair = state.pairing?.token;
+  const prevAuth = state.token;
   state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
-  if (state.pairing?.token !== prevToken) {
-    try {
-      if (state.pairing?.token) SecureStore.setItem(TOKEN_KEY, state.pairing.token);
-      else SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
-    } catch { /* secure storage unavailable: token stays in memory only */ }
-  }
+  if (state.pairing?.token !== prevPair) writeSecret(TOKEN_KEY, state.pairing?.token);
+  if (state.token !== prevAuth) writeSecret(AUTH_KEY, state.token);
   Storage.setItemSync(KEY, JSON.stringify(forDisk(state)));
   emit();
 }
