@@ -27,7 +27,7 @@ export async function checkPrinter(): Promise<PrinterHealth> {
   // PC got a new IP? find the same helper_id (throttled: once a minute while offline).
   if (!h && Date.now() - lastScan > 60000) {
     lastScan = Date.now();
-    const moved = await findHelper(p.helper_id, p.host);
+    const moved = await findHelper(p.helper_id, p.host, p.port);
     if (moved) { p = { ...p, host: moved.host, port: moved.port }; setState({ pairing: p }); h = moved.health; }
   }
   if (!h) return { state: 'offline', code: 'HELPER_OFFLINE', label: prof.name };

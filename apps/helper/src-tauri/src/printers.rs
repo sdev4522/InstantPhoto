@@ -324,12 +324,12 @@ impl PrinterBackend for MockBackend {
         PrinterStatus { ready: true, reason: None, warnings: vec![] }
     }
     fn print(&self, req: &PrintRequest) -> Result<(), Reason> {
-        if let Some(r) = self.fail_once.lock().unwrap().take() {
+        if let Some(r) = self.fail_once.lock().unwrap_or_else(|e| e.into_inner()).take() {
             if !r.is_holdable() {
                 return Err(r);
             }
         }
-        self.printed.lock().unwrap().push(req.pdf.file_name().unwrap().to_string_lossy().to_string());
+        self.printed.lock().unwrap_or_else(|e| e.into_inner()).push(req.pdf.file_name().unwrap().to_string_lossy().to_string());
         Ok(())
     }
     fn spool(&self, _p: &str, _d: &str) -> Spool {

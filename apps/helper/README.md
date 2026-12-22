@@ -78,6 +78,27 @@ States: `queued → printing → done` · `→ held(media-empty|door-open|paused
 - Delete the sheet PDF right after it prints. The DB keeps metadata + hash only. Logs never contain the photo or the customer's name.
 - Lost contact while printing → the phone marks the job `unknown` and asks the operator "Print aaya?". It never resends on its own.
 
+## Always on, paired once (v0.2)
+- **Starts with Windows**: autostart entry (on by default, re-applied every launch unless turned off in the window) + installer
+  scheduled task `TurantPhoto Helper Watchdog` that re-launches `--hidden` every 5 min if it is not running (single-instance: no-op otherwise, never opens a window).
+- **Never re-pair**: device tokens don't expire; data survives reinstall (`%LOCALAPPDATA%\TurantPhotoHelper\data`).
+  Port is **sticky** (last bound port saved in meta, tried first). LAN IP is chosen by ranking adapters (Wi-Fi/Ethernet private
+  ranges first; Hyper-V/VirtualBox/VMware/WSL/VPN last). QR carries `hosts` (all IPs, best first). Phone re-finds the PC by
+  `helper_id` on IP or port change (same host other ports → /24 sweep), and mDNS is refreshed within 15 s of an IP change.
+- **Self-healing**: LAN API restarts on failure (5 s); print queue and sweeper are supervised (panic → job `unknown`, restart in 2 s);
+  poisoned locks are recovered.
+
+## Installer and Windows warnings
+| Warning | Cause | Fix |
+|---|---|---|
+| "Windows protected your PC" (SmartScreen) | unsigned exe, no download reputation | **sign** the installer (CI supports Azure Trusted Signing or a .pfx OV certificate — see workflow secrets); reputation then builds with downloads. Also submit the signed exe at https://www.microsoft.com/wdsi/filesubmission as "software developer". |
+| UAC "Unknown publisher" | unsigned | same — signing shows "TurantPhoto" |
+| Firewall "Allow access?" popup | per-user install can't add a rule | installer is **per-machine** (one UAC prompt) and adds a rule: Helper exe only, local subnet only, all profiles (Wi-Fi marked Public no longer blocks phones) |
+| "App is running, close it" on update | old Helper still in tray | pre-install hook closes it |
+| Defender flags SumatraPDF | rare heuristic hit on bundled exe | signed installer + file submission; Sumatra is pinned by SHA-256 |
+
+Release: `git tag helper-v0.2.0 && git push origin helper-v0.2.0` → installer attached to the GitHub release (or run the workflow manually and download the artifact).
+
 ## Still open (after the spikes)
 - Spike A on a real USB printer (ruler 35×45 ± 0.5 mm, exit codes) — then SumatraPDF (GPLv3) vs PDFium decision by Dev.
 - Auto-update (signed manifest, idle-only), log-zip support button, code signing.

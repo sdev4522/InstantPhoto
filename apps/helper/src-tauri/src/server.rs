@@ -22,7 +22,7 @@ pub struct ApiErr(pub Reason);
 impl IntoResponse for ApiErr {
     fn into_response(self) -> Response {
         let code = StatusCode::from_u16(self.0.http_status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        (code, Json(json!({ "error": self.0.code(), "message_hi": self.0.message_hi() }))).into_response()
+        (code, Json(json!({ "error": self.0.code(), "message_hi": self.0.message_hi(), "message": self.0.message_en() }))).into_response()
     }
 }
 impl From<Reason> for ApiErr {
@@ -58,12 +58,23 @@ async fn no_browsers(req: axum::extract::Request, next: axum::middleware::Next) 
     next.run(req).await
 }
 
-/// Bind the first free port in 47821..=47830 (spec §2.1) on all interfaces (Wi-Fi, LAN, phone hotspot).
+/// Ports tried, in order: the last port phones were paired on (sticky, so a reboot never moves us),
+/// then 47821..=47830 (spec §2.1). Binds all interfaces (Wi-Fi, LAN, phone hotspot).
+pub fn port_order(sticky: Option<u16>) -> Vec<u16> {
+    let mut v: Vec<u16> = sticky.into_iter().filter(|p| (47821..=47830).contains(p)).collect();
+    v.extend((47821..=47830u16).filter(|p| Some(*p) != sticky));
+    v
+}
+
 pub async fn serve(core: Arc<Core>) -> std::io::Result<()> {
     let mut last_err = None;
-    for port in 47821..=47830u16 {
+    let sticky = core.db.get_meta("port").and_then(|s| s.parse::<u16>().ok());
+    for port in port_order(sticky) {
         match tokio::net::TcpListener::bind(("0.0.0.0", port)).await {
             Ok(listener) => {
+                if sticky != Some(port) {
+                    core.db.set_meta("port", &port.to_string());
+                }
                 core.port.store(port, Ordering::Relaxed);
                 core.server_ok.store(true, Ordering::Relaxed);
                 tracing::info!(port, "LAN API listening");
@@ -92,6 +103,7 @@ fn job_json(core: &Core, j: &Job) -> Value {
         "state": j.state,
         "reason": j.reason,
         "message_hi": reason.map(|r| r.message_hi()),
+        "message": reason.map(|r| r.message_en()),
         "warnings": j.warnings,
         "position": core.db.position(&j.job_id),
         "created_at": chrono::DateTime::from_timestamp(j.created_at, 0).map(|d| d.to_rfc3339()),
@@ -130,7 +142,7 @@ async fn pair(State(core): State<Arc<Core>>, Json(b): Json<PairReq>) -> R<Json<V
     if b.device_id.is_empty() || b.device_id.len() > 128 {
         return Err(Reason::BadRequest.into());
     }
-    core.pairing.lock().unwrap().verify(&b.pairing_token)?;
+    core.pairing.lock().unwrap_or_else(|e| e.into_inner()).verify(&b.pairing_token)?;
     let repairing = core.db.devices().iter().any(|d| d.device_id == b.device_id);
     if !repairing && core.db.device_count() >= MAX_PHONES {
         return Err(Reason::TooManyPhones.into());
@@ -138,7 +150,7 @@ async fn pair(State(core): State<Arc<Core>>, Json(b): Json<PairReq>) -> R<Json<V
     let token = random_token();
     let name: String = if b.device_name.is_empty() { "Phone".into() } else { b.device_name.chars().take(60).collect() };
     core.db.add_device(&b.device_id, &name, &b.shop_id, &hash_token(&token)).map_err(|_| ApiErr(Reason::BadRequest))?;
-    core.pairing.lock().unwrap().renew(); // the shown QR is spent; show a fresh one for the next phone
+    core.pairing.lock().unwrap_or_else(|e| e.into_inner()).renew(); // the shown QR is spent; show a fresh one for the next phone
     tracing::info!(device = %name, "phone paired");
     Ok(Json(json!({
         "device_token": token,
@@ -185,6 +197,7 @@ async fn status(State(core): State<Arc<Core>>, h: HeaderMap) -> R<Json<Value>> {
         "ready": st.ready,
         "reason": st.reason.map(|r| r.code()),
         "message_hi": st.reason.map(|r| r.message_hi()),
+        "message": st.reason.map(|r| r.message_en()),
         "warnings": st.warnings,
         "queue_length": core.db.queue_len(),
     })))
@@ -359,6 +372,15 @@ async fn job_reprint(State(core): State<Arc<Core>>, h: HeaderMap, Path(id): Path
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn sticky_port_first_then_range() {
+        assert_eq!(super::port_order(Some(47824))[..2], [47824, 47821]);
+        assert_eq!(super::port_order(None)[0], 47821);
+        assert_eq!(super::port_order(Some(9999)).len(), 10);
+        assert_eq!(super::port_order(Some(47824)).len(), 10);
+    }
+
     use super::*;
     use crate::db::Db;
     use crate::printers::MockBackend;
@@ -380,7 +402,7 @@ mod tests {
     }
 
     async fn paired(core: &Arc<Core>) -> String {
-        let tok = core.pairing.lock().unwrap().token().to_string();
+        let tok = core.pairing.lock().unwrap_or_else(|e| e.into_inner()).token().to_string();
         let body = json!({ "pairing_token": tok, "device_id": "phone-1", "shop_id": "s1", "device_name": "Operator" }).to_string();
         let (st, v) = call(core, Request::post("/v1/pair").header("content-type", "application/json").body(Body::from(body)).unwrap()).await;
         assert_eq!(st, 200, "{v}");
@@ -445,7 +467,7 @@ mod tests {
     #[tokio::test]
     async fn pairing_token_is_one_time() {
         let (c, _d) = core();
-        let tok = c.pairing.lock().unwrap().token().to_string();
+        let tok = c.pairing.lock().unwrap_or_else(|e| e.into_inner()).token().to_string();
         let body = json!({ "pairing_token": tok, "device_id": "p1" }).to_string();
         let r1 = call(&c, Request::post("/v1/pair").header("content-type", "application/json").body(Body::from(body.clone())).unwrap()).await;
         assert_eq!(r1.0, 200);
@@ -497,7 +519,7 @@ mod tests {
     async fn printer_side_failure_is_not_retried() {
         let dir = tempfile::tempdir().unwrap();
         let backend = Arc::new(MockBackend::default());
-        *backend.fail_once.lock().unwrap() = Some(Reason::DriverFail);
+        *backend.fail_once.lock().unwrap_or_else(|e| e.into_inner()) = Some(Reason::DriverFail);
         let c = Core::new(Db::memory(), backend.clone(), dir.path().to_path_buf());
         let tok = paired(&c).await;
         let pdf = crate::testpdf::test_sheet("4x6");
@@ -507,7 +529,7 @@ mod tests {
         let j = c.db.job(&id).unwrap();
         assert_eq!((j.state.as_str(), j.reason.as_deref()), ("failed", Some("driver-fail")));
         assert!(c.db.next_queued().is_none(), "no automatic retry");
-        assert!(backend.printed.lock().unwrap().is_empty());
+        assert!(backend.printed.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
     }
 
     #[tokio::test]

@@ -120,7 +120,7 @@ async function helperPairing(): Promise<Pairing> {
   const h = await helperHealth(p, 1500);
   if (h) { checkVersion(h); return p; }
   // PC got a new IP (DHCP): find the same helper_id, token stays valid — operator does nothing.
-  const moved = await findHelper(p.helper_id, p.host);
+  const moved = await findHelper(p.helper_id, p.host, p.port);
   if (!moved) throw new TransportError('OFFLINE');
   checkVersion(moved.health);
   p = { ...p, host: moved.host, port: moved.port };

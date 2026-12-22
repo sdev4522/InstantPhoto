@@ -1,6 +1,8 @@
 //! TurantPhoto PC Helper — Windows tray app (pc-helper-build-spec.md).
-//! Tray icon (green/yellow/red), one Hindi window (status, printer, QR, phones, today's count),
-//! LAN API for the phone, FIFO print queue, mDNS. Starts hidden at logon; first run shows the QR.
+//! Tray icon (green/yellow/red), one English window (status, printer, phones, pairing QR, today's count),
+//! LAN API for the phone, FIFO print queue, mDNS. Starts hidden at logon (self-healing autostart + installer
+//! watchdog task); first run shows the QR. A phone pairs once: its token never expires, the port is sticky
+//! and the phone re-finds us by helper_id when the IP changes.
 
 pub mod hub;
 pub mod db;
@@ -111,7 +113,7 @@ fn qr_svg(data: &str) -> String {
 fn job_line(j: &Job) -> Value {
     json!({
         "state": j.state,
-        "message_hi": j.reason.as_deref().and_then(errors::Reason::from_code).map(|r| r.message_hi()),
+        "message": j.reason.as_deref().and_then(errors::Reason::from_code).map(|r| r.message_en()),
         "ago_min": j.finished_at.map(|f| (now() - f) / 60),
     })
 }
@@ -119,31 +121,38 @@ fn job_line(j: &Job) -> Value {
 // ---------------------------------------------------------------- UI commands
 
 #[tauri::command]
-async fn ui_state(core: State<'_, Arc<Core>>) -> Result<Value, String> {
+async fn ui_state(app: AppHandle, core: State<'_, Arc<Core>>) -> Result<Value, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let autostart = app.autolaunch().is_enabled().unwrap_or(false);
     let core = core.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let ip = discovery::lan_ip().unwrap_or_else(|| "—".into());
+        let ips = discovery::lan_ips();
+        let ip = ips.first().cloned().unwrap_or_else(|| "—".into());
         let port = core.port();
         let (printer, st) = core.status();
         let (token, code, secs) = {
-            let mut p = core.pairing.lock().unwrap();
+            let mut p = core.pairing.lock().unwrap_or_else(|e| e.into_inner());
             (p.token().to_string(), p.code().to_string(), p.seconds_left())
         };
         let qr = json!({
             "v": PROTOCOL_VERSION, "helper_id": core.helper_id, "host": ip, "port": port,
             "pairing_token": token, "helper_name": core.helper_name, "cert_fingerprint": null,
+            "hosts": ips,
         })
         .to_string();
         let (today, last) = core.db.today_count();
         json!({
             "server_ok": core.server_ok.load(Ordering::Relaxed),
             "ready": st.ready,
-            "message_hi": st.reason.map(|r| r.message_hi()),
+            "message": st.reason.map(|r| r.message_en()),
             "warnings": st.warnings,
             "printer": printer,
             "printers": core.printers(false),
             "ip": ip,
+            "ips": ips,
             "port": port,
+            "autostart": autostart,
+            "helper_name": core.helper_name,
             "qr_svg": qr_svg(&qr),
             "code": code,
             "seconds_left": secs,
@@ -160,7 +169,7 @@ async fn ui_state(core: State<'_, Arc<Core>>) -> Result<Value, String> {
 
 #[tauri::command]
 fn new_pairing(core: State<'_, Arc<Core>>) {
-    core.pairing.lock().unwrap().renew();
+    core.pairing.lock().unwrap_or_else(|e| e.into_inner()).renew();
 }
 
 #[tauri::command]
@@ -187,7 +196,7 @@ fn set_printer(core: State<'_, Arc<Core>>, name: String) {
 /// Calibration test sheet from the PC itself: raw 100 %, never counted (spec §7.4).
 #[tauri::command]
 fn test_print(core: State<'_, Arc<Core>>) -> Result<(), String> {
-    let printer = core.chosen_printer().ok_or_else(|| errors::Reason::PrinterNotFound.message_hi().to_string())?;
+    let printer = core.chosen_printer().ok_or_else(|| errors::Reason::PrinterNotFound.message_en().to_string())?;
     let paper = core.profile().paper;
     let pdf = testpdf::test_sheet(&paper);
     let id = uuid::Uuid::new_v4().to_string();
@@ -217,6 +226,16 @@ fn test_print(core: State<'_, Arc<Core>>) -> Result<(), String> {
     Ok(())
 }
 
+/// Operator's choice is remembered; "on" is re-applied at every launch (self-heals if a cleanup tool removed it).
+#[tauri::command]
+fn set_autostart(app: AppHandle, core: State<'_, Arc<Core>>, on: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    core.db.set_meta("autostart", if on { "on" } else { "off" });
+    let r = if on { app.autolaunch().enable() } else { app.autolaunch().disable() };
+    r.map_err(|e| e.to_string())?;
+    Ok(app.autolaunch().is_enabled().unwrap_or(on))
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     tracing::info!("Helper closed by operator");
@@ -240,9 +259,14 @@ pub fn run() {
 
     tauri::Builder::default()
         // Second launch → bring the existing window forward, no second process (spec §2.1).
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        // Logon / watchdog launches pass --hidden and must stay silent.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == "--hidden") {
+                show_window(app);
+            }
+        }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![ui_state, new_pairing, revoke_device, refresh_printers, set_printer, test_print, quit_app, open_logs])
+        .invoke_handler(tauri::generate_handler![ui_state, new_pairing, revoke_device, refresh_printers, set_printer, test_print, set_autostart, quit_app, open_logs])
         .on_window_event(|window, event| {
             // X hides to tray; printing keeps working (spec §2.3).
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -253,7 +277,6 @@ pub fn run() {
         })
         .setup(move |app| {
             use tauri_plugin_autostart::ManagerExt;
-            let _ = app.autolaunch().enable();
 
             let sumatra = app
                 .path()
@@ -268,6 +291,14 @@ pub fn run() {
             let core = Core::new(db, Arc::new(WindowsBackend { sumatra }), dir.clone());
             app.manage(core.clone());
 
+            // Start with Windows: on by default, re-applied every launch unless the operator turned it off.
+            if core.db.get_meta("autostart").as_deref() != Some("off") && !app.autolaunch().is_enabled().unwrap_or(false) {
+                match app.autolaunch().enable() {
+                    Ok(()) => tracing::info!("autostart enabled"),
+                    Err(e) => tracing::warn!("autostart: {e}"),
+                }
+            }
+
             // LAN API (restart if it ever stops), queue worker, sweeper, mDNS.
             let c = core.clone();
             tauri::async_runtime::spawn(async move {
@@ -278,15 +309,32 @@ pub fn run() {
                     tokio::time::sleep(Duration::from_secs(5)).await;
                 }
             });
-            tauri::async_runtime::spawn(queue::worker(core.clone()));
-            tauri::async_runtime::spawn(queue::sweeper(core.clone()));
+            // Supervised: if the worker ever panics, the half-done job becomes `unknown` (never silently
+            // reprinted) and the queue restarts in 2 s instead of stopping until the PC reboots.
+            let c = core.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let r = tauri::async_runtime::spawn(queue::worker(c.clone())).await;
+                    let n = c.db.recover_after_crash();
+                    tracing::error!(interrupted = n, "print queue stopped ({:?}); restarting", r.err());
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            });
+            let c = core.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let r = tauri::async_runtime::spawn(queue::sweeper(c.clone())).await;
+                    tracing::error!("sweeper stopped ({:?}); restarting", r.err());
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                }
+            });
             tauri::async_runtime::spawn(discovery::announce(core.clone()));
 
-            // Tray (Hindi menu).
-            let open = MenuItem::with_id(app, "open", "Helper खोलो", true, None::<&str>)?;
-            let test = MenuItem::with_id(app, "test", "टेस्ट प्रिंट", true, None::<&str>)?;
-            let pair = MenuItem::with_id(app, "pair", "फ़ोन जोड़ो (QR)", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "बंद करो", true, None::<&str>)?;
+            // Tray menu.
+            let open = MenuItem::with_id(app, "open", "Open TurantPhoto Helper", true, None::<&str>)?;
+            let test = MenuItem::with_id(app, "test", "Print test sheet", true, None::<&str>)?;
+            let pair = MenuItem::with_id(app, "pair", "Connect a phone (QR)", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &test, &pair, &quit])?;
             TrayIconBuilder::with_id("main")
                 .icon(dot([234, 179, 8]))
@@ -304,7 +352,7 @@ pub fn run() {
                         let _ = test_print(core);
                     }
                     "quit" => {
-                        // Confirm in the window: "Helper band karne se phone se print nahi hoga".
+                        // Confirm in the window: quitting stops printing from the phone.
                         show_window(app);
                         let _ = app.emit("ask-quit", ());
                     }
@@ -328,9 +376,9 @@ pub fn run() {
                     if prev != Some(l) {
                         if let Some(tray) = handle.tray_by_id("main") {
                             let (rgb, tip) = match l {
-                                Light::Green => ([22, 163, 74], "TurantPhoto Helper — प्रिंट के लिए तैयार"),
-                                Light::Yellow => ([234, 179, 8], "TurantPhoto Helper — प्रिंटर / फ़ोन देखो"),
-                                Light::Red => ([220, 38, 38], "TurantPhoto Helper — बंद है"),
+                                Light::Green => ([22, 163, 74], "TurantPhoto Helper — Ready to print"),
+                                Light::Yellow => ([234, 179, 8], "TurantPhoto Helper — Check printer / phone"),
+                                Light::Red => ([220, 38, 38], "TurantPhoto Helper — Not running"),
                             };
                             let _ = tray.set_icon(Some(dot(rgb)));
                             let _ = tray.set_tooltip(Some(tip));

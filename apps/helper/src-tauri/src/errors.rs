@@ -66,6 +66,36 @@ impl Reason {
         ALL.iter().copied().find(|r| r.code() == s)
     }
 
+    /// Operator-facing English text (Helper window, tray). `message_hi` stays in the API for older phones.
+    pub fn message_en(self) -> &'static str {
+        match self {
+            Reason::PrinterOffline => "Printer is off or the cable is unplugged",
+            Reason::PrinterNotFound => "The selected printer can't be found",
+            Reason::HelperUnreachable => "Can't reach this computer",
+            Reason::MediaEmpty => "Out of paper — load 4×6 photo paper",
+            Reason::MediaJam => "Paper jam — gently pull the sheet out",
+            Reason::DoorOpen => "Close the printer cover",
+            Reason::InkLow => "Ink is low",
+            Reason::DriverFail => "Printer driver problem",
+            Reason::WrongPaper => "Wrong paper loaded",
+            Reason::SheetCorrupt => "The photo file was damaged — send it again",
+            Reason::QueueFull => "Too many prints waiting — give it a moment",
+            Reason::PrintTimeout => "Printing is taking too long",
+            Reason::HelperUpdateNeeded => "Update TurantPhoto Helper on this PC",
+            Reason::Unauthorized => "Phone not connected — pair it again",
+            Reason::PrintFailed => "Print failed — try again",
+            Reason::Paused => "Printer is paused — resume it in Windows",
+            Reason::Interrupted => "Helper stopped mid-print — check if the sheet came out",
+            Reason::PairingLocked => "Too many wrong codes — try again in 5 minutes",
+            Reason::TooManyPhones => "5 phones already connected — remove one first",
+            Reason::BadPairingToken => "This QR has expired — show a new one",
+            Reason::BadRequest => "Incomplete request — send again",
+            Reason::NotFound => "Print job not found",
+            Reason::AlreadyPrinting => "Already printing — can't cancel now",
+            Reason::TooLarge => "File is too large",
+        }
+    }
+
     pub fn message_hi(self) -> &'static str {
         match self {
             Reason::PrinterOffline => "प्रिंटर बंद है या केबल निकला है, चेक करो",
@@ -161,6 +191,7 @@ mod tests {
         for r in ALL {
             assert_eq!(Reason::from_code(r.code()), Some(r));
             assert!(!r.message_hi().is_empty());
+            assert!(!r.message_en().is_empty());
         }
     }
 

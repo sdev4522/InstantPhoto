@@ -51,12 +51,46 @@ jobs:
         run: npx tauri icon ../mobile/assets/images/icon.png -o src-tauri/icons
 
       # tauri-build needs the icons + bundled resources to exist, so tests run after them.
-      - name: Unit tests (idempotency, pairing/tokens, reason mapping, queue, validation, PDF size)
+      - name: Unit tests (idempotency, pairing/tokens, reason mapping, queue, validation, PDF size, ports, adapters)
         run: cargo test --all-targets
 
-      - name: Build installer (NSIS, per-user)
-        run: npx tauri build
+      # Code signing removes "Unknown publisher" and, with reputation, the SmartScreen "Windows protected your PC"
+      # screen. Two options, both optional (unsigned build still works):
+      #   A) Azure Trusted Signing: secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+      #      TRUSTED_SIGNING_ENDPOINT, TRUSTED_SIGNING_ACCOUNT, TRUSTED_SIGNING_PROFILE
+      #   B) OV/EV certificate as .pfx: secrets WINDOWS_PFX_BASE64, WINDOWS_PFX_PASSWORD
+      - name: Code signing setup
+        id: sign
+        shell: pwsh
         env:
+          PFX: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          PFX_PASS: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          TS_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
+          TS_ACCOUNT: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
+          TS_PROFILE: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
+        run: |
+          $cfg = $null
+          if ($env:TS_ENDPOINT) {
+            cargo install trusted-signing-cli --locked
+            $cfg = @{ bundle = @{ windows = @{ signCommand = "trusted-signing-cli -e $env:TS_ENDPOINT -a $env:TS_ACCOUNT -c $env:TS_PROFILE -d TurantPhoto %1" } } }
+            "Signing: Azure Trusted Signing"
+          } elseif ($env:PFX) {
+            $path = "$env:RUNNER_TEMP\sign.pfx"
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:PFX))
+            $pw = ConvertTo-SecureString $env:PFX_PASS -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+            Remove-Item $path
+            $cfg = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } }
+            "Signing: PFX certificate"
+          } else { "Signing: none (unsigned build — SmartScreen will warn)" }
+          if ($cfg) { ($cfg | ConvertTo-Json -Depth 5 -Compress) | Out-File -Encoding utf8NoBOM sign.json; "args=--config sign.json" >> $env:GITHUB_OUTPUT }
+
+      - name: Build installer (NSIS, per-machine)
+        run: npx tauri build ${{ steps.sign.outputs.args }}
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 

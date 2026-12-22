@@ -3,6 +3,8 @@
 import type { Pairing } from './store';
 
 export const HELPER_PORT = 47821;
+/** Helper binds the first free port of this range (sticky across restarts). */
+export const HELPER_PORTS = Array.from({ length: 10 }, (_, i) => HELPER_PORT + i);
 export const PROTOCOL_VERSION = 1;
 const base = (p: Pick<Pairing, 'host' | 'port'>) => `http://${p.host}:${p.port}/v1`;
 const auth = (p: Pairing) => ({ Authorization: `Bearer ${p.token}` });
@@ -108,11 +110,17 @@ export async function helperSetProfile(p: Pairing, prof: { profile_id: string; p
  * → long-lived per-device token (revocable on the PC).
  */
 export async function helperPair(
-  target: { host: string; port?: number; pairing_token: string },
+  target: { host: string; port?: number; pairing_token: string; hosts?: string[] },
   device: { device_id: string; shop_id: string; device_name: string },
 ): Promise<Pairing> {
   const port = target.port ?? HELPER_PORT;
-  const h = await helperHealth({ host: target.host, port }, 4000);
+  // PC with several adapters (Wi-Fi + LAN + VM): the QR lists every IP, best first — use the first one that answers.
+  const candidates = [target.host, ...(target.hosts ?? []).filter((x) => x !== target.host)];
+  let h: HelperHealth | null = null;
+  for (const host of candidates) {
+    h = await helperHealth({ host, port }, candidates.length > 1 ? 2500 : 4000);
+    if (h) { target = { ...target, host }; break; }
+  }
   if (!h) throw new TransportError('TIMEOUT');
   checkVersion(h);
   const r = await call<{ device_token?: string; helper_id?: string } & ErrBody>(4000, `${base({ host: target.host, port })}/pair`, {
@@ -193,10 +201,11 @@ export async function helperWait(p: Pairing, id: string, onUpdate: (j: HelperJob
  * QR payload (spec §5.1): JSON {v:1, helper_id, host, port, pairing_token, helper_name, cert_fingerprint}
  * (also accepts the older turantphoto://pair?host&port&token URL form).
  */
-export function parsePairQr(data: string): { host: string; port: number; pairing_token: string; helper_id?: string; fp?: string } | null {
+export function parsePairQr(data: string): { host: string; port: number; pairing_token: string; helper_id?: string; fp?: string; hosts?: string[] } | null {
   try {
     const j = JSON.parse(data);
-    if (j && j.host && j.pairing_token) return { host: j.host, port: Number(j.port) || HELPER_PORT, pairing_token: j.pairing_token, helper_id: j.helper_id, fp: j.cert_fingerprint ?? j.fp };
+    const hosts = Array.isArray(j?.hosts) ? j.hosts.filter((x: unknown): x is string => typeof x === 'string' && /^[\d.]+$/.test(x)).slice(0, 6) : undefined;
+    if (j && j.host && j.pairing_token) return { host: j.host, port: Number(j.port) || HELPER_PORT, pairing_token: j.pairing_token, helper_id: j.helper_id, fp: j.cert_fingerprint ?? j.fp, hosts };
   } catch { /* not JSON */ }
   const m = data.match(/^turantphoto:\/\/pair\?(.+)$/);
   if (!m) return null;

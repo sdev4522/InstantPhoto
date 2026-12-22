@@ -4,7 +4,7 @@
 // printer-uuid / helper_id so an IP change (DHCP) is followed without the operator doing anything.
 import * as Network from 'expo-network';
 
-import { HELPER_PORT, helperHealth, type HelperHealth } from './helper';
+import { HELPER_PORT, HELPER_PORTS, helperHealth, type HelperHealth } from './helper';
 import { getPrinterAttributes, type PrinterCaps } from './ipp';
 import { getState } from './store';
 
@@ -44,7 +44,7 @@ export async function probePrinter(host: string, ms = 2500): Promise<FoundPrinte
  * Sweep the phone's /24 for Helpers and Wi-Fi printers (≈ 5–10 s on a home router).
  * opts.ipp=false on iOS (silent IPP print isn't allowed there; Helper is the one-tap route).
  */
-export async function scanLan(opts: { helper?: boolean; ipp?: boolean; hosts?: string[]; onFound?: (f: Found) => void; onProgress?: (p: number) => void; signal?: { stop: boolean } } = {}): Promise<Found[]> {
+export async function scanLan(opts: { helper?: boolean; ipp?: boolean; hosts?: string[]; helperPorts?: number[]; onFound?: (f: Found) => void; onProgress?: (p: number) => void; signal?: { stop: boolean } } = {}): Promise<Found[]> {
   const { helper = true, ipp = true } = opts;
   let hosts = opts.hosts;
   if (!hosts) {
@@ -58,8 +58,8 @@ export async function scanLan(opts: { helper?: boolean; ipp?: boolean; hosts?: s
     while (next < hosts!.length && !opts.signal?.stop) {
       const host = hosts![next++];
       const jobs: Promise<void>[] = [];
-      if (helper) jobs.push(helperHealth({ host, port: HELPER_PORT }, 900).then((h) => {
-        if (h) { const f: FoundHelper = { kind: 'helper', host, port: HELPER_PORT, health: h }; out.push(f); opts.onFound?.(f); }
+      if (helper) for (const port of opts.helperPorts ?? [HELPER_PORT]) jobs.push(helperHealth({ host, port }, 900).then((h) => {
+        if (h) { const f: FoundHelper = { kind: 'helper', host, port, health: h }; out.push(f); opts.onFound?.(f); }
       }));
       if (ipp) jobs.push(open(`http://${host}:631/`, 900).then(async (up) => {
         if (!up) return;
@@ -75,7 +75,12 @@ export async function scanLan(opts: { helper?: boolean; ipp?: boolean; hosts?: s
 }
 
 /** Helper moved to a new IP: find the same helper_id (token stays valid, no re-pairing). */
-export async function findHelper(helperId: string | undefined, nearHost: string): Promise<FoundHelper | null> {
+export async function findHelper(helperId: string | undefined, nearHost: string, knownPort = HELPER_PORT): Promise<FoundHelper | null> {
+  // 1) Same PC, other port (another app took ours at boot): quick, no sweep.
+  const same = await Promise.all(HELPER_PORTS.filter((p) => p !== knownPort).map((port) => helperHealth({ host: nearHost, port }, 900).then((h) => (h ? { port, h } : null))));
+  const local = same.find((x) => x && (!helperId || x.h.helper_id === helperId));
+  if (local) return { kind: 'helper', host: nearHost, port: local.port, health: local.h };
+  // 2) PC got a new IP (DHCP / router restart): sweep the /24 on the paired port and the default one.
   const m = nearHost.match(/^(\d+\.\d+\.\d+)\.\d+$/);
   const net = await localSubnet();
   const prefix = net?.prefix ?? m?.[1];
@@ -83,7 +88,7 @@ export async function findHelper(helperId: string | undefined, nearHost: string)
   const hosts = Array.from({ length: 254 }, (_, i) => `${prefix}.${i + 1}`).filter((h) => h !== nearHost && h !== net?.ip);
   const signal = { stop: false };
   let hit: FoundHelper | null = null;
-  await scanLan({ ipp: false, hosts, signal, onFound: (f) => {
+  await scanLan({ ipp: false, hosts, signal, helperPorts: knownPort === HELPER_PORT ? [HELPER_PORT] : [knownPort, HELPER_PORT], onFound: (f) => {
     if (f.kind === 'helper' && (!helperId || f.health.helper_id === helperId)) { hit = f; signal.stop = true; }
   } });
   return hit;

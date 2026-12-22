@@ -1,6 +1,6 @@
 [package]
 name = "turantphoto-helper"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "TurantPhoto PC Helper — Windows tray app: silent exact-size print for USB printers"
 license = "UNLICENSED"

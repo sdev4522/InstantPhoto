@@ -107,21 +107,21 @@ impl Core {
             p.profile_id = uuid::Uuid::new_v4().to_string();
         }
         self.db.set_meta("profile", &serde_json::to_string(&p).unwrap_or_default());
-        *self.status_cache.lock().unwrap() = None;
+        *self.status_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
         p
     }
 
     /// Spooler list, cached 30 s (PowerShell is slow).
     pub fn printers(&self, fresh: bool) -> Vec<PrinterInfo> {
         if !fresh {
-            if let Some((t, l)) = &*self.printers_cache.lock().unwrap() {
+            if let Some((t, l)) = &*self.printers_cache.lock().unwrap_or_else(|e| e.into_inner()) {
                 if t.elapsed() < Duration::from_secs(30) {
                     return l.clone();
                 }
             }
         }
         let l = self.backend.list();
-        *self.printers_cache.lock().unwrap() = Some((Instant::now(), l.clone()));
+        *self.printers_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), l.clone()));
         l
     }
 
@@ -140,13 +140,13 @@ impl Core {
         let Some(name) = self.chosen_printer() else {
             return (None, PrinterStatus { ready: false, reason: Some(crate::errors::Reason::PrinterNotFound), warnings: vec![] });
         };
-        if let Some((t, n, s)) = &*self.status_cache.lock().unwrap() {
+        if let Some((t, n, s)) = &*self.status_cache.lock().unwrap_or_else(|e| e.into_inner()) {
             if t.elapsed() < Duration::from_secs(3) && *n == name {
                 return (Some(name), s.clone());
             }
         }
         let s = self.backend.status(&name);
-        *self.status_cache.lock().unwrap() = Some((Instant::now(), name.clone(), s.clone()));
+        *self.status_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), name.clone(), s.clone()));
         (Some(name), s)
     }
 
