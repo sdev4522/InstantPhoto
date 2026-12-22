@@ -1,0 +1,98 @@
+{
+  "$schema": "https://expokit.in/schema.json",
+  "aliases": {
+    "components": "@/components",
+    "lib": "@/lib",
+    "hooks": "@/hooks"
+  },
+  "paths": {
+    "components": "src/components",
+    "lib": "src/lib",
+    "hooks": "src/hooks",
+    "app": "src/app"
+  },
+  "installed": {
+    "kit": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "button": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "card": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "chip-group": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "segmented-control": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "slider": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "otp-input": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "floating-input": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "toast": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "badge": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "progress": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "spinner": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "switch": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "list-item": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "dialog": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    },
+    "confetti": {
+      "version": "0.6.0",
+      "kitVersion": 6
+    }
+  },
+  "files": {
+    "src/lib/kit.tsx": "39c42ff0b7039fe9aba81f9bf230df81f26a9ec2eb2287337625adc71561a334",
+    "src/components/ui/button.tsx": "4204f7b3170647799564eb508fa218156b15d7451309b261658577754d38e7cd",
+    "src/components/ui/card.tsx": "fc6aff7a23126045370d0690410ce81b44580115369d521fa8ce4221e76b7a5c",
+    "src/components/ui/chip-group.tsx": "050951812167709a2ea47de67fbd9c78b068e77f8d00435cccef5c6a021edb23",
+    "src/components/ui/segmented-control.tsx": "4d344529dab4471c356f1c08aaa1ebe163466488da649a25df988bfa40d1a0e3",
+    "src/components/ui/slider.tsx": "187dffd934a49c54344f10232bbec73bb3f25f951fcaf10ca53c4c38ea356eb9",
+    "src/components/ui/otp-input.tsx": "786c4476210011f10667c7cf0b70f39a3388c0c00f7806ffdb14e4727545c423",
+    "src/components/ui/floating-input.tsx": "f69ca11c65bdefa09f2e5ecb8bbdf12551da41a42d093f898ee053f6c9b4bec3",
+    "src/components/ui/toast.tsx": "c322203c0c51bd501eadce5d0cb717278a8e739e2fe0e3a6b6d2bb64ba064f15",
+    "src/components/ui/badge.tsx": "bd10aabc13b7e533d2fb93570ca7e1d9507565243e8acc5ed1c133ec78f3ee5e",
+    "src/components/ui/progress.tsx": "b39c70c2b447e19e0b3a98196811f9490dc3df9c4e3efb83482d8b74cda7ee5c",
+    "src/components/ui/spinner.tsx": "77f4349c69228e5546875b4733c9a061620d14736552ceac5d040ea9e3eb94c8",
+    "src/components/ui/switch.tsx": "88611ae4d875f75d60d8d7decb18bff8d14f14f99f6f8441d131d5be09cb4480",
+    "src/components/ui/list-item.tsx": "0425ddc03ae15ae2e54dc6f790daa873480765be7f972cf22a7c41341c110f70",
+    "src/components/ui/dialog.tsx": "2ff435677e9a7a82bf717c2ac168d4e6fba545000834d0610fe75a4b0b016561",
+    "src/components/ui/confetti.tsx": "106109b584261d8130b9a2ab5c5cfaffbed6b41b94d212e79cb8483ffc9efa91"
+  }
+}

@@ -18,6 +18,7 @@ use Laravel\Sanctum\HasApiTokens;
     'mobile',
     'name',
     'shop_name',
+    'email',
     'city',
     'state',
     'language',

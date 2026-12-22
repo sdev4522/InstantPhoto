@@ -39,6 +39,21 @@ class AppConfig extends Model
         return (int) (static::getValue($key, $default));
     }
 
+    /** Stored printer config merged over defaults, with types enforced (mobile relies on the shape). */
+    public static function printerConfig(mixed $stored = null): array
+    {
+        $d = config('turantphoto.defaults.printer');
+        $v = is_array($stored) ? array_merge($d, $stored) : $d;
+
+        return [
+            'ipp_enabled' => (bool) $v['ipp_enabled'],
+            'ipp_blocked_models' => array_values(array_filter(array_map('strval', (array) $v['ipp_blocked_models']))),
+            'helper_protocol' => (int) $v['helper_protocol'],
+            'helper_min_version' => (string) $v['helper_min_version'],
+            'helper_download_url' => (string) $v['helper_download_url'],
+        ];
+    }
+
     public static function publicPayload(): array
     {
         $defaults = config('turantphoto.defaults');
@@ -57,6 +72,11 @@ class AppConfig extends Model
             ],
             'min_app_version' => (string) ($rows->get('min_app_version', $defaults['min_app_version'])),
             'flags' => $flags,
+            'printer' => static::printerConfig($rows->get('printer')),
+            'billing' => [
+                'provider' => config('turantphoto.payment_driver') === 'play' ? 'play' : 'none',
+                'products' => (array) config('services.google_play.products'),
+            ],
         ];
     }
 }

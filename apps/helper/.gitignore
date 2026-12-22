@@ -1,0 +1,5 @@
+target/
+src-tauri/gen/
+src-tauri/binaries/SumatraPDF.exe
+src-tauri/icons/
+node_modules/

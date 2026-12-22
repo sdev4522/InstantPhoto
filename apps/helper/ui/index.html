@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TurantPhoto Helper</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="status" class="status yellow">
+    <div class="big" id="statusText">शुरू हो रहा है…</div>
+    <div class="small" id="statusWhy"></div>
+  </header>
+
+  <section class="card">
+    <div class="label">प्रिंटर</div>
+    <div class="row">
+      <div class="value" id="printer">—</div>
+      <button id="changePrinter" class="ghost">प्रिंटर बदलो</button>
+    </div>
+    <div id="printerList" class="list hidden"></div>
+    <button id="testPrint" class="primary">टेस्ट प्रिंट</button>
+  </section>
+
+  <section class="card" id="pairCard">
+    <div class="label">फ़ोन जोड़ो</div>
+    <p class="hint">फ़ोन में TurantPhoto खोलो → प्रिंटर जोड़ो → यह QR स्कैन करो</p>
+    <div id="qr" class="qr"></div>
+    <p class="hint">QR नहीं चल रहा? फ़ोन में यह नंबर लिखो:</p>
+    <div class="manual"><span id="ip">—</span><small>(IP address)</small></div>
+    <div class="manual">कोड: <b id="code">——————</b></div>
+    <p class="tiny" id="expires"></p>
+    <button id="newQr" class="ghost">नया QR बनाओ</button>
+  </section>
+
+  <section class="card">
+    <div class="label">जुड़े हुए फ़ोन</div>
+    <div id="devices" class="list"></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><div class="label">आज के प्रिंट</div><div class="value" id="today">0</div></div>
+    <div class="small" id="last"></div>
+  </section>
+
+  <p class="tiny" style="margin:0 16px">ℹ️ X दबाने पर Helper नीचे (घड़ी के पास) छुप जाता है — प्रिंट चलता रहेगा।</p>
+  <footer>
+    <span id="version"></span>
+    <button id="logs" class="link">मदद के लिए लॉग</button>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+  <dialog id="quitDlg">
+    <p>Helper बंद करने से फ़ोन से प्रिंट नहीं होगा। पक्का बंद करें?</p>
+    <div class="row">
+      <button id="quitNo" class="primary">नहीं, चलने दो</button>
+      <button id="quitYes" class="ghost">हाँ, बंद करो</button>
+    </div>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>

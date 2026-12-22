@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OtpCode;
+use App\Services\Sms\SmsOtpSender;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -39,18 +40,31 @@ class OtpService
         $ttl = (int) config('turantphoto.otp_ttl_seconds', 300);
         $otp = (string) random_int(100000, 999999);
 
+        // Store review account (Google Play / App Review "App access"): fixed OTP, no SMS. Off unless both env vars are set.
+        $review = config('turantphoto.review_mobile');
+        $reviewOtp = (string) config('turantphoto.review_otp');
+        if ($review && preg_match('/^\d{6}$/', $reviewOtp) && $normalized === $this->normalizeMobile((string) $review)) {
+            OtpCode::query()->create(['mobile' => $normalized, 'code_hash' => Hash::make($reviewOtp), 'expires_at' => now()->addSeconds($ttl)]);
+
+            return ['ok' => true, 'mobile' => $normalized, 'expires_in' => $ttl, 'message' => 'OTP sent successfully.'];
+        }
+
+        // Log driver = dev only. Production must use a real SMS adapter (MSG91 / Fast2SMS); an OTP in a
+        // production log file is a login bypass for anyone who can read logs.
+        if (config('turantphoto.otp_driver', 'log') === 'log') {
+            if (app()->environment('production')) {
+                throw new \LogicException('OTP SMS driver is not configured for production.');
+            }
+            Log::info('[OTP STUB] Verification code generated', ['mobile' => substr($normalized, 0, 2).'******'.substr($normalized, -2), 'otp' => $otp, 'expires_in' => $ttl]);
+        } else {
+            app(SmsOtpSender::class)->send($normalized, $otp); // throws → 503 "OTP service unavailable"
+        }
+
+        // Stored only after the SMS really went out, so a provider outage does not eat the hourly OTP limit.
         OtpCode::query()->create([
             'mobile' => $normalized,
             'code_hash' => Hash::make($otp),
             'expires_at' => now()->addSeconds($ttl),
-        ]);
-
-        // Log stub driver (replace with MSG91 / Fast2SMS / Twilio adapter in production)
-        Log::info('[OTP STUB] Verification code generated', [
-            'driver' => config('turantphoto.otp_driver', 'log'),
-            'mobile' => $normalized,
-            'otp' => $otp,
-            'expires_in' => $ttl,
         ]);
 
         $response = [
