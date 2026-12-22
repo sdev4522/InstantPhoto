@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    'msg91' => ['key' => env('MSG91_AUTH_KEY'), 'otp_template_id' => env('MSG91_OTP_TEMPLATE_ID')],
+    'fast2sms' => ['key' => env('FAST2SMS_API_KEY')],
+    'expo_push' => ['access_token' => env('EXPO_PUSH_ACCESS_TOKEN')],
+    'google_play' => [
+        'package' => env('GOOGLE_PLAY_PACKAGE', 'in.turantphoto.app'),
+        // Service account JSON (Play Console → API access → "View financial data" + "Manage orders").
+        'service_account_json' => env('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'),
+        'rtdn_secret' => env('GOOGLE_PLAY_RTDN_SECRET'),
+        'products' => ['basic' => env('GOOGLE_PLAY_SKU_BASIC', 'turant_basic_monthly'), 'pro' => env('GOOGLE_PLAY_SKU_PRO', 'turant_pro_monthly')],
+    ],
+
 ];

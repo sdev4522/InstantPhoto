@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OtpCode;
+use App\Services\Sms\SmsOtpSender;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -48,12 +49,6 @@ class OtpService
             return ['ok' => true, 'mobile' => $normalized, 'expires_in' => $ttl, 'message' => 'OTP sent successfully.'];
         }
 
-        OtpCode::query()->create([
-            'mobile' => $normalized,
-            'code_hash' => Hash::make($otp),
-            'expires_at' => now()->addSeconds($ttl),
-        ]);
-
         // Log driver = dev only. Production must use a real SMS adapter (MSG91 / Fast2SMS); an OTP in a
         // production log file is a login bypass for anyone who can read logs.
         if (config('turantphoto.otp_driver', 'log') === 'log') {
@@ -61,7 +56,16 @@ class OtpService
                 throw new \LogicException('OTP SMS driver is not configured for production.');
             }
             Log::info('[OTP STUB] Verification code generated', ['mobile' => substr($normalized, 0, 2).'******'.substr($normalized, -2), 'otp' => $otp, 'expires_in' => $ttl]);
+        } else {
+            app(SmsOtpSender::class)->send($normalized, $otp); // throws → 503 "OTP service unavailable"
         }
+
+        // Stored only after the SMS really went out, so a provider outage does not eat the hourly OTP limit.
+        OtpCode::query()->create([
+            'mobile' => $normalized,
+            'code_hash' => Hash::make($otp),
+            'expires_at' => now()->addSeconds($ttl),
+        ]);
 
         $response = [
             'ok' => true,

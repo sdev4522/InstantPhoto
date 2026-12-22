@@ -12,7 +12,7 @@ export default function Broadcast({ reachable }: { reachable: number }) {
     <Layout title="Broadcast" subtitle="Push a message to shop phones">
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="New message" action={<Badge tone="amber">FCM stub</Badge>} />
+          <CardHeader title="New message" action={<Badge tone="green">Expo push</Badge>} />
           <form className="space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); setAsk(true); }}>
             <div><Label error={f.errors.audience}>Audience</Label><Select value={f.data.audience} onChange={(e) => f.setData('audience', e.target.value)}><option value="all">All shops</option><option value="free">Free plan</option><option value="paid">Paid plans</option></Select></div>
             <div><Label hint={`${f.data.title.length}/60`} error={f.errors.title}>Title</Label><Input maxLength={60} value={f.data.title} onChange={(e) => f.setData('title', e.target.value)} placeholder="नया फीचर: Wi-Fi से सीधा प्रिंट" /></div>

@@ -101,7 +101,11 @@ export interface Persisted {
     free_sheets: number; prices: { basic: number; pro: number }; min_app_version: string; flags: Record<string, unknown>;
     /** Print routes (server-controlled): models listed in ipp_blocked_models always use the PC Helper. */
     printer?: { ipp_enabled: boolean; ipp_blocked_models: string[]; helper_protocol: number; helper_min_version: string; helper_download_url: string };
+    /** In-app purchase: 'play' once the server verifies Google Play purchases. */
+    billing?: { provider: 'play' | 'none'; products: { basic: string; pro: string } };
   };
+  /** Opaque per-account id from /me, handed to Google Play at purchase. */
+  billingAccountId?: string;
 }
 
 /** Per-customer session (never persisted: photos are not kept). */

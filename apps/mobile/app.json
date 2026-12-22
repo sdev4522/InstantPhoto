@@ -108,7 +108,15 @@
             ]
           }
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E11D48",
+          "defaultChannel": "default"
+        }
+      ],
+      "expo-iap"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -9,7 +9,8 @@ import { Icon, type IconName } from '@/components/icons';
 import { Enter, PressScale } from '@/components/motion';
 import { MAX_W } from '@/components/screen';
 import { toast } from '@/components/ui/toast';
-import { startUpgrade } from '@/lib/api';
+import { refreshMe } from '@/lib/api';
+import { billingReady, buyPlan } from '@/lib/billing';
 import { useT } from '@/lib/i18n';
 import { alpha, useKit } from '@/lib/kit';
 import { useStore } from '@/lib/store';
@@ -48,8 +49,9 @@ export default function Plans() {
   const buy = async () => {
     setBusy(true);
     try {
-      const r = await startUpgrade(sel);
-      toast.info(r.ok ? t.orderMade : t.comingSoon);
+      if (!billingReady()) { toast.info(t.comingSoon); return; }
+      const r = await buyPlan(sel);
+      if (r === 'done') { toast.success(t.planActive); await refreshMe(); router.back(); }
     } catch (e) { toast.error(String((e as Error).message)); }
     finally { setBusy(false); }
   };

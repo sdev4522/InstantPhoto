@@ -73,6 +73,10 @@ class AppConfig extends Model
             'min_app_version' => (string) ($rows->get('min_app_version', $defaults['min_app_version'])),
             'flags' => $flags,
             'printer' => static::printerConfig($rows->get('printer')),
+            'billing' => [
+                'provider' => config('turantphoto.payment_driver') === 'play' ? 'play' : 'none',
+                'products' => (array) config('services.google_play.products'),
+            ],
         ];
     }
 }

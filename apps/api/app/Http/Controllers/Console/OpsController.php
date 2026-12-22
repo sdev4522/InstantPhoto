@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendBroadcast;
 use App\Models\AdminActivity;
 use App\Models\AppConfig;
 use App\Models\Device;
@@ -13,7 +14,6 @@ use App\Models\Subscription;
 use App\Models\SupportTicket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -150,9 +150,9 @@ class OpsController extends Controller
     {
         $v = $request->validate(['title' => ['required', 'string', 'max:60'], 'body' => ['required', 'string', 'max:240'], 'audience' => ['required', 'in:all,free,paid']]);
         $n = Device::query()->whereNotNull('fcm_token')->count();
-        // FCM not wired yet (stub): log only. Replace with a queued job when FCM credentials exist.
-        AdminActivity::record($request, 'broadcast.sent', null, [...$v, 'devices' => $n, 'stub' => true]);
+        SendBroadcast::dispatch($v['title'], $v['body'], $v['audience']);
+        AdminActivity::record($request, 'broadcast.sent', null, [...$v, 'reachable' => $n]);
 
-        return back()->with('ok', "Stub: logged for {$n} devices (FCM not connected yet)");
+        return back()->with('ok', "Sending to {$v['audience']} shops (up to {$n} phones)");
     }
 }

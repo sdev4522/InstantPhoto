@@ -12,11 +12,17 @@ import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n';
 import { useKit } from '@/lib/kit';
 import { AppTheme } from '@/lib/kit-theme';
+import { restorePurchases } from '@/lib/billing';
+import { registerPush } from '@/lib/push';
 import { useStore } from '@/lib/store';
 
 SplashScreen.preventAutoHideAsync();
 
-const STORE_URL = Platform.OS === 'ios' ? 'https://apps.apple.com/app/id0' : 'market://details?id=in.turantphoto.app';
+// iOS: set expo.extra.iosAppStoreId in app.json once the App Store listing exists.
+const IOS_ID = Constants.expoConfig?.extra?.iosAppStoreId as string | undefined;
+const STORE_URL = Platform.OS === 'ios'
+  ? (IOS_ID ? `itms-apps://apps.apple.com/app/id${IOS_ID}` : 'itms-apps://apps.apple.com/')
+  : 'market://details?id=in.turantphoto.app';
 
 /** Console → Config → "Min app version": older builds stop here (e.g. after a breaking API or billing change). */
 function UpdateRequired() {
@@ -43,6 +49,8 @@ function Gate() {
     refreshConfig();
     refreshMe();
   }, []);
+
+  useEffect(() => { if (token) { registerPush(); restorePurchases(); } }, [token]);
 
   useEffect(() => {
     const inLogin = seg[0] === 'login';

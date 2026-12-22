@@ -61,7 +61,7 @@ export async function verifyOtp(mobile: string, otp: string) {
   await refreshMe();
 }
 
-interface Me { user: { mobile: string; referral_code: string; name?: string | null; email?: string | null; shop_name?: string | null; city?: string | null; state?: string | null }; plan: 'free' | 'basic' | 'pro'; quota_balance: number }
+interface Me { billing_account_id?: string; user: { mobile: string; referral_code: string; name?: string | null; email?: string | null; shop_name?: string | null; city?: string | null; state?: string | null }; plan: 'free' | 'basic' | 'pro'; quota_balance: number }
 
 export async function refreshMe() {
   if (stubMode) return;
@@ -71,7 +71,7 @@ export async function refreshMe() {
     const me = await call<Me>('/me');
     const u = me.user, cur = getState().profile;
     setState({
-      quota: me.quota_balance, plan: me.plan, referralCode: me.user.referral_code,
+      quota: me.quota_balance, plan: me.plan, referralCode: me.user.referral_code, billingAccountId: me.billing_account_id,
       // Local edits win when the server has nothing yet.
       profile: { name: u.name || cur.name, email: u.email || cur.email, shop: u.shop_name || cur.shop, city: u.city || cur.city, state: u.state || cur.state },
     });
@@ -151,11 +151,11 @@ export async function saveProfile(p: Persisted['profile']) {
   } catch { return { synced: false }; }
 }
 
-/** Phase 4 wires Play Billing / Razorpay here. Today: creates the server order (AGY stub driver) so intent is tracked. */
-export async function startUpgrade(plan: 'basic' | 'pro') {
-  if (stubMode) return { ok: false as const };
-  await call('/subscription/create', { method: 'POST', body: JSON.stringify({ plan, method: 'play_store' }) });
-  return { ok: true as const };
+/** Server checks the Google Play purchase with Google itself and returns the plan it granted. */
+export async function verifyPlayPurchase(purchaseToken: string, productId: string) {
+  const r = await call<{ plan: 'free' | 'basic' | 'pro' }>('/subscription/verify', { method: 'POST', body: JSON.stringify({ method: 'play_store', purchase_token: purchaseToken, product_id: productId }) });
+  setState({ plan: r.plan });
+  return r.plan;
 }
 
 /** Play / App Store requirement: in-app account deletion. Server anonymises the account; local data is wiped. */
@@ -164,7 +164,13 @@ export async function deleteAccount() {
   setState({ token: null, mobile: null, pairing: null, jobs: [], profile: { name: '', shop: '', email: '', city: '', state: '' } });
 }
 
+export async function pushToken(token: string | null) {
+  if (stubMode || !getState().token) return;
+  await call('/me/push-token', { method: 'POST', body: JSON.stringify({ device_id: getState().deviceId, token, platform: Platform.OS === 'ios' ? 'ios' : 'android', app_version: Constants.expoConfig?.version }) });
+}
+
 export async function logoutServer() {
+  if (!stubMode) await pushToken(null).catch(() => {}); // this phone stops getting the shop's broadcasts
   if (!stubMode) await call('/auth/logout', { method: 'POST' }).catch(() => {});
   setState({ token: null });
 }
