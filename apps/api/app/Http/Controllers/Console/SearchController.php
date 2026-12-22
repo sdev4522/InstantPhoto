@@ -19,7 +19,7 @@ class SearchController extends Controller
 
         return response()->json(User::query()->where('status', '!=', 'deleted')
             ->where(fn ($w) => $w->where('mobile', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")
-                ->orWhere('shop_name', 'like', "%{$q}%")->orWhere('referral_code', $q))
+                ->orWhere('shop_name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")->orWhere('referral_code', $q))
             ->limit(8)->get(['id', 'name', 'shop_name', 'mobile', 'city']));
     }
 }

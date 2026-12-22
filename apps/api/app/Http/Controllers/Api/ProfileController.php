@@ -46,6 +46,7 @@ class ProfileController extends Controller
                 'mobile' => 'del'.$user->id,
                 'name' => null,
                 'shop_name' => null,
+                'email' => null,
                 'city' => null,
                 'state' => null,
                 'status' => 'deleted',
@@ -62,6 +63,7 @@ class ProfileController extends Controller
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
             'shop_name' => ['nullable', 'string', 'max:160'],
+            'email' => ['nullable', 'email', 'max:160'],
             'city' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],
             'language' => ['nullable', 'in:hi,en'],

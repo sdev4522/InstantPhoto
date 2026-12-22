@@ -17,7 +17,6 @@ import { useKit } from '@/lib/kit';
 import { PAPERS } from '@/lib/sheet';
 import { activeProfile, setState, useStore, type Lang } from '@/lib/store';
 
-const SUPPORT_WA = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '';
 const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || (API_URL ? `${API_URL}/privacy` : '');
 
 export default function Settings() {
@@ -33,6 +32,7 @@ export default function Settings() {
   const defaults = useStore((s) => s.defaults);
   const plan = useStore((s) => s.plan);
   const jobs = useStore((s) => s.jobs.length);
+  const referralOn = useStore((s) => s.config.flags?.referral_enabled !== false); // Console → Config → feature flags
   const [confirm, setConfirm] = useState(false);
   const [del, setDel] = useState(false);
 
@@ -93,9 +93,9 @@ export default function Settings() {
       <Enter i={4}>
         <Group title={t.more}>
           <Row icon="refresh" tint="#6366F1" title={t.history} value={jobs ? String(jobs) : undefined} chevron onPress={() => router.push('/history')} />
-          <Row icon="gift" tint="#10B981" title={t.referral} chevron onPress={() => router.push('/referral')} />
+          {referralOn && <Row icon="gift" tint="#10B981" title={t.referral} chevron onPress={() => router.push('/referral')} />}
           {!free && <Row icon="bolt" tint="#F59E0B" title={t.plans} value={plan.toUpperCase()} chevron onPress={() => router.push('/plans')} />}
-          {!!SUPPORT_WA && <Row icon="user" tint="#22C55E" title={t.help} chevron onPress={() => Linking.openURL(`https://wa.me/${SUPPORT_WA}`)} />}
+          <Row icon="user" tint="#22C55E" title={t.supportTitle} chevron onPress={() => router.push('/support')} />
           {!!PRIVACY_URL && <Row icon="shield" tint="#64748B" title={t.privacyPolicy} chevron onPress={() => Linking.openURL(PRIVACY_URL)} />}
         </Group>
       </Enter>

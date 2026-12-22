@@ -1,16 +1,39 @@
 import { useEffect } from 'react';
+import { Linking, Platform, View } from 'react-native';
+import Constants from 'expo-constants';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Toaster } from '@/components/ui/toast';
-import { refreshConfig, refreshMe } from '@/lib/api';
+import { cmpVersion, refreshConfig, refreshMe } from '@/lib/api';
+import { T } from '@/components/screen';
+import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n';
+import { useKit } from '@/lib/kit';
 import { AppTheme } from '@/lib/kit-theme';
 import { useStore } from '@/lib/store';
 
 SplashScreen.preventAutoHideAsync();
 
+const STORE_URL = Platform.OS === 'ios' ? 'https://apps.apple.com/app/id0' : 'market://details?id=in.turantphoto.app';
+
+/** Console → Config → "Min app version": older builds stop here (e.g. after a breaking API or billing change). */
+function UpdateRequired() {
+  const t = useT();
+  const { colors } = useKit();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: colors.background }}>
+      <T size="xxl">⬆️</T>
+      <T size="xl" bold style={{ textAlign: 'center' }}>{t.updateTitle}</T>
+      <T muted style={{ textAlign: 'center' }}>{t.updateSub}</T>
+      <Button size="lg" block onPress={() => Linking.openURL(STORE_URL).catch(() => Linking.openURL('https://play.google.com/store/apps/details?id=in.turantphoto.app'))}>{t.updateNow}</Button>
+    </View>
+  );
+}
+
 function Gate() {
+  const minVersion = useStore((s) => s.config.min_app_version);
   const token = useStore((s) => s.token);
   const seg = useSegments();
   const router = useRouter();
@@ -26,6 +49,8 @@ function Gate() {
     if (!token && !inLogin) router.replace('/login');
     else if (token && inLogin) router.replace('/');
   }, [token, seg, router]);
+
+  if (minVersion && cmpVersion(Constants.expoConfig?.version, minVersion) < 0) return <UpdateRequired />;
 
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', fullScreenGestureEnabled: false }}>

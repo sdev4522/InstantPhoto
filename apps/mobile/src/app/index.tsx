@@ -40,6 +40,7 @@ export default function Home() {
   const plan = useStore((s) => s.plan);
   const jobs = useStore((s) => s.jobs);
   const code = useStore((s) => s.referralCode);
+  const referralOn = useStore((s) => s.config.flags?.referral_enabled !== false);
   const hasLast = useStore((s) => s.lastSheetFiles.length > 0);
   const [health, setHealth] = useState<PrinterHealth | null>(null);
   const online = health?.state === 'ready';
@@ -144,7 +145,8 @@ export default function Home() {
       {/* 5. Our upsell: premium card, urgent styling when sheets run low */}
       <Enter i={i++}><UpgradeCard /></Enter>
 
-      {/* 7. Growth */}
+      {/* 7. Growth (hidden when Console turns referrals off) */}
+      {referralOn && (
       <Enter i={i++}>
         <Tile onPress={() => (code ? Share.share({ message: `TurantPhoto — passport photo 10 second me print. Code: ${code}` }) : router.push('/referral'))}
           style={[s.row, { gap: 14 }]}>
@@ -153,6 +155,7 @@ export default function Home() {
           {!!code && <View style={[s.code, { borderColor: colors.border, backgroundColor: colors.muted }]}><Text style={{ color: colors.foreground, fontWeight: '800', letterSpacing: 1 }}>{code}</Text></View>}
         </Tile>
       </Enter>
+      )}
 
       <Animated.View entering={FadeIn.delay(700)} style={[s.row, { justifyContent: 'center', gap: 6, paddingTop: 4 }]}>
         <Icon name="shield" size={14} color={colors.mutedForeground} />

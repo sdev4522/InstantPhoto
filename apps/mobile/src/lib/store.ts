@@ -31,6 +31,8 @@ export interface PrintJob {
   hint?: string;
   at: number;
   synced?: boolean;
+  /** Status last accepted by the server (resync when it changes, e.g. unknown → done). */
+  syncedStatus?: JobStatus;
   /** Sheet PDF on the phone (kept until done, so an offline job is never lost). */
   pdf?: string;
   copies?: number;
@@ -72,7 +74,7 @@ export interface PrinterProfile {
   last_ok_job_at: number | null;
 }
 
-export interface Pairing { host: string; port: number; token: string; printer?: string; helper_id?: string }
+export interface Pairing { host: string; port: number; token: string; printer?: string; helper_id?: string; helper_version?: string }
 
 export interface Persisted {
   lang: Lang;

@@ -6,15 +6,16 @@ import { Badge, Button, Card, CardHeader, Confirm, Input, Label, Select, statusT
 import { date, inr, type Shared } from '@/lib/utils';
 
 type Props = {
-  user: { id: number; name: string | null; shop_name: string | null; mobile: string; city: string | null; state: string | null; language: string; referral_code: string; status: string; plan: string; plan_ends_at: string | null; quota: number; created_at: string };
+  user: { id: number; name: string | null; shop_name: string | null; email: string | null; mobile: string; city: string | null; state: string | null; language: string; referral_code: string; status: string; plan: string; plan_ends_at: string | null; quota: number; created_at: string };
   devices: { platform: string; app_version: string | null; updated_at: string }[];
+  printers: { profile_id: string; route: string; printer_model: string | null; paper: string | null; scale_correction: number | null; helper_version: string | null; ok_jobs: number; failed_jobs: number; last_error: string | null; updated_at: string }[];
   jobs: { id: number; count: number; sheets: number; paper: string; status: string; kind: string; route: string | null; printer_model: string | null; error: string | null; debited: boolean; created_at: string }[];
   ledger: { id: number; type: string; sheets_delta: number; balance_after: number; reference: string | null; created_at: string }[];
   payments: { id: number; amount: string; method: string; plan: string | null; status: string; invoice_no: string | null; created_at: string }[];
   tickets: { id: number; message: string; status: string; reply: string | null; created_at: string }[];
 };
 
-export default function UserShow({ user, devices, jobs, ledger, payments, tickets }: Props) {
+export default function UserShow({ user, devices, printers, jobs, ledger, payments, tickets }: Props) {
   const { admin } = usePage<Shared>().props;
   const quota = useForm({ sheets: 20, note: '' });
   const plan = useForm({ plan: user.plan, days: 30 });
@@ -31,6 +32,7 @@ export default function UserShow({ user, devices, jobs, ledger, payments, ticket
           {user.plan_ends_at && <p className="mt-1 text-xs text-muted-foreground">Renews / ends {user.plan_ends_at}</p>}
           <dl className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Status</dt><dd><Badge tone={statusTone(user.status)}>{user.status}</Badge></dd>
+            <dt className="text-muted-foreground">Email</dt><dd className="truncate">{user.email || '—'}</dd>
             <dt className="text-muted-foreground">Referral code</dt><dd className="font-mono">{user.referral_code}</dd>
             <dt className="text-muted-foreground">Language</dt><dd>{user.language === 'hi' ? 'Hindi' : 'English'}</dd>
             <dt className="text-muted-foreground">Phones</dt><dd>{devices.map((d) => `${d.platform} ${d.app_version ?? ''}`).join(', ') || '—'}</dd>
@@ -60,6 +62,22 @@ export default function UserShow({ user, devices, jobs, ledger, payments, ticket
           </form>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader title="Printers at this shop" description="Reported by the app: route, calibration, Helper version, success" />
+        <Table head={['Printer', 'Route', 'Paper', 'Scale', 'Helper', 'OK / failed', 'Last error', 'Seen']} empty={!printers.length}>
+          {printers.map((p) => (
+            <tr key={p.profile_id}>
+              <td className="font-medium">{p.printer_model ?? '—'}</td><td>{p.route}</td><td>{p.paper ?? '—'}</td>
+              <td className="num">{p.scale_correction ? `${(p.scale_correction * 100).toFixed(1)}%` : '—'}</td>
+              <td className="font-mono text-xs">{p.helper_version ?? '—'}</td>
+              <td className="num">{p.ok_jobs} / <span className={p.failed_jobs ? 'text-danger' : ''}>{p.failed_jobs}</span></td>
+              <td className="font-mono text-[11px] text-muted-foreground">{p.last_error ?? '—'}</td>
+              <td className="text-muted-foreground">{date(p.updated_at)}</td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
 
       <Card>
         <CardHeader title="Recent prints" description="Billing is decided on the server: tests and reprints within the free window are not charged" />

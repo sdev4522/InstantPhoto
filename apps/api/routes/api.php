@@ -42,5 +42,6 @@ Route::middleware(['auth:sanctum', EnsureUserActive::class])->group(function ():
     Route::post('/helper/pair', [HelperController::class, 'pair']); // 410 Gone (LAN-only pairing)
     Route::post('/printers/report', [PrinterController::class, 'report']);
 
+    Route::get('/support', [SupportController::class, 'index']);
     Route::post('/support', [SupportController::class, 'store']);
 });

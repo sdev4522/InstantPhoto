@@ -1,5 +1,6 @@
 // Home status dot (spec §5.3): green = default printer ready, amber = reachable but needs attention, red = not reachable.
 import { findHelper } from './discovery';
+import { cmpVersion } from './api';
 import { checkVersion, helperHealth, helperStatus } from './helper';
 import { getPrinterAttributes, isWarningOnly, reasonToCode } from './ipp';
 import { activeProfile, getState, setState } from './store';
@@ -31,6 +32,9 @@ export async function checkPrinter(): Promise<PrinterHealth> {
   }
   if (!h) return { state: 'offline', code: 'HELPER_OFFLINE', label: prof.name };
   try { checkVersion(h); } catch { return { state: 'attention', code: 'HELPER_OUTDATED', label: prof.name }; }
+  if (h.version && h.version !== p.helper_version) setState({ pairing: { ...p, helper_version: h.version } });
+  const min = st.config.printer?.helper_min_version;
+  if (min && h.version && cmpVersion(h.version, min) < 0) return { state: 'attention', code: 'HELPER_OUTDATED', label: prof.name };
   const s = await helperStatus(p);
   if (!s) return { state: 'attention', code: 'UNAUTHORIZED', label: prof.name };
   return { state: s.ready ? 'ready' : 'attention', code: s.code, label: s.printer ?? prof.printer_name_windows ?? prof.name, warn: s.warnings?.includes('INK_LOW') };

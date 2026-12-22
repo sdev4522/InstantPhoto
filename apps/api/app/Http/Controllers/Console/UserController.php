@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivity;
+use App\Models\PrinterReport;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\QuotaService;
@@ -23,7 +24,7 @@ class UserController extends Controller
             ->with('activeSubscription')
             ->withCount(['printJobs as prints' => fn ($j) => $j->where('status', 'done')])
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('mobile', 'like', "%{$q}%")
-                ->orWhere('name', 'like', "%{$q}%")->orWhere('shop_name', 'like', "%{$q}%")->orWhere('city', 'like', "%{$q}%")
+                ->orWhere('name', 'like', "%{$q}%")->orWhere('shop_name', 'like', "%{$q}%")->orWhere('city', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")
                 ->orWhere('referral_code', $q)))
             ->when($status !== '', fn ($w) => $w->where('status', $status), fn ($w) => $w->where('status', '!=', 'deleted'))
             ->when($request->query('sort') === 'prints', fn ($w) => $w->orderByDesc('prints'), fn ($w) => $w->latest('id'))
@@ -61,13 +62,14 @@ class UserController extends Controller
 
         return Inertia::render('Users/Show', [
             'user' => [
-                ...$user->only(['id', 'name', 'shop_name', 'mobile', 'city', 'state', 'language', 'referral_code', 'status']),
+                ...$user->only(['id', 'name', 'shop_name', 'email', 'mobile', 'city', 'state', 'language', 'referral_code', 'status']),
                 'plan' => $user->currentPlan(),
                 'plan_ends_at' => $user->activeSubscription?->ends_at?->toDateString(),
                 'quota' => $user->quotaBalance(),
                 'created_at' => $user->created_at?->toDateTimeString(),
             ],
             'devices' => $user->devices()->latest()->get(['platform', 'app_version', 'updated_at']),
+            'printers' => PrinterReport::query()->where('user_id', $user->id)->latest('updated_at')->get(['profile_id', 'route', 'printer_model', 'paper', 'scale_correction', 'helper_version', 'ok_jobs', 'failed_jobs', 'last_error', 'updated_at']),
             'jobs' => $user->printJobs()->latest('id')->limit(20)->get(['id', 'count', 'sheets', 'paper', 'status', 'kind', 'route', 'printer_model', 'error', 'debited', 'created_at']),
             'ledger' => $user->quotaLedger()->latest('id')->limit(20)->get(['id', 'type', 'sheets_delta', 'balance_after', 'reference', 'created_at']),
             'payments' => $user->payments()->latest('id')->limit(10)->get(['id', 'amount', 'method', 'plan', 'status', 'invoice_no', 'created_at']),

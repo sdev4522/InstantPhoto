@@ -95,7 +95,11 @@ export function debitLocal(sheets: number) {
 
 export async function syncPrints() {
   if (stubMode) return;
-  const pending = getState().jobs.filter((j) => j.status === 'done' && !j.synced && j.kind !== 'test'); // test sheets are free
+  // Final states go to the server: done (billing), failed + unknown (Console reliability/error stats; unknown→done
+  // is resent once and debited once). Test sheets go too — free on the server, but they show printer health.
+  const FINAL: PrintJob['status'][] = ['done', 'failed', 'unknown'];
+  const synced = (j: PrintJob) => j.syncedStatus ?? (j.synced ? 'done' : undefined); // v1 rows: synced=true meant done
+  const pending = getState().jobs.filter((j) => FINAL.includes(j.status) && synced(j) !== j.status).slice(0, 100);
   if (!pending.length) return;
   const r = await call<{ quota_balance: number }>('/prints/sync', {
     method: 'POST',
@@ -104,15 +108,16 @@ export async function syncPrints() {
         const prof = getState().profiles.find((p) => p.id === j.profileId);
         // Metadata only (no photo, no IP, no token). kind/parent_id let the server apply the 10-min free reprint rule.
         return {
-          client_id: j.id, count: j.count, sheets: j.sheets, paper: j.paper, preset: 'passport_in', status: 'done', printed_at: new Date(j.at).toISOString(),
+          client_id: j.id, count: j.count, sheets: j.sheets, paper: j.paper, preset: 'passport_in', status: j.status, printed_at: new Date(j.at).toISOString(),
+          error: j.status === 'done' ? undefined : (j.error && /^[A-Z_]{2,48}$/.test(j.error) ? j.error : j.status === 'unknown' ? 'UNKNOWN' : 'OTHER'),
           kind: j.kind ?? 'new', parent_id: j.parentId, route: j.route, copies: j.copies ?? 1, profile_id: j.profileId, attempts: j.attempts,
           printer_model: prof?.ipp?.model ?? prof?.printer_name_windows,
         };
       }),
     }),
   });
-  const ids = new Set(pending.map((j) => j.id));
-  setState((s) => ({ quota: r.quota_balance, jobs: s.jobs.map((j) => (ids.has(j.id) ? { ...j, synced: true } : j)) }));
+  const sent = new Map(pending.map((j) => [j.id, j.status]));
+  setState((s) => ({ quota: r.quota_balance, jobs: s.jobs.map((j) => (sent.has(j.id) ? { ...j, synced: true, syncedStatus: sent.get(j.id) } : j)) }));
 }
 
 /** Printer telemetry (metadata only) → admin compatibility matrix. Best effort, after a sync. */
@@ -129,6 +134,7 @@ export async function reportPrinters() {
         profile_id: p.id, route: p.route, printer_model: p.ipp?.model ?? p.printer_name_windows ?? null, paper: p.paper,
         scale_correction: p.scale_correction, offset_x_mm: p.offset_x_mm, offset_y_mm: p.offset_y_mm,
         calibrated_at: p.calibrated_at ? new Date(p.calibrated_at).toISOString() : null,
+        helper_version: p.route === 'helper' ? st.pairing?.helper_version ?? null : null,
         ok_jobs: mine.filter((j) => j.status === 'done').length, failed_jobs: mine.filter((j) => j.status === 'failed').length, last_error: last?.error ?? null,
       }),
     }).catch(() => {});
@@ -161,6 +167,29 @@ export async function deleteAccount() {
 export async function logoutServer() {
   if (!stubMode) await call('/auth/logout', { method: 'POST' }).catch(() => {});
   setState({ token: null });
+}
+
+export interface ReferralStats { invited: number; rewarded: number; earned_sheets: number; reward_per_referral: number; monthly_rewards_used: number; monthly_cap: number }
+export async function referralStats(): Promise<ReferralStats | null> {
+  if (stubMode) return null;
+  return call<ReferralStats>('/referral/stats').catch(() => null);
+}
+
+export interface Ticket { id: number; message: string; status: 'open' | 'resolved' | 'closed'; reply: string | null; created_at: string; updated_at: string }
+export async function myTickets(): Promise<Ticket[]> {
+  if (stubMode) return [];
+  return (await call<{ tickets: Ticket[] }>('/support')).tickets;
+}
+export async function sendTicket(message: string) {
+  if (stubMode) throw new Error('Server not configured');
+  await call('/support', { method: 'POST', body: JSON.stringify({ message }) });
+}
+
+/** Semver compare: -1 / 0 / 1. Non-numeric parts count as 0. */
+export function cmpVersion(a = '0', b = '0') {
+  const x = a.split('.').map((n) => parseInt(n, 10) || 0), y = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0) ? -1 : 1;
+  return 0;
 }
 
 export async function applyReferral(code: string) {
