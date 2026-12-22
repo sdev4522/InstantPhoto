@@ -1,0 +1,47 @@
+# TEST server only (stub payments, OTP in the log). Not for production.
+name: turantphoto-test
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/test-vps/api.Dockerfile
+    restart: unless-stopped
+    ports: ["${API_PORTS_A}", "${API_PORTS_B}"]
+    environment:
+      SERVER_NAME: ${SERVER_NAME}
+      APP_NAME: TurantPhoto
+      APP_ENV: local
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY}
+      APP_URL: ${API_URL}
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /data/db/database.sqlite
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: single
+      TURANTPHOTO_OTP_DRIVER: log
+      TURANTPHOTO_EXPOSE_DEBUG_OTP: "false"
+      TURANTPHOTO_PAYMENT_DRIVER: stub
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - data:/data
+      - logs:/app/storage/logs
+  expo:
+    image: node:22
+    restart: unless-stopped
+    working_dir: /app
+    command: sh -c "npm install --no-save --no-audit --no-fund && exec npx expo start --go --port 8081"
+    ports: ["8081:8081"]
+    environment:
+      REACT_NATIVE_PACKAGER_HOSTNAME: ${PUBLIC_IP}
+      EXPO_PUBLIC_API_URL: ${API_URL}
+      EXPO_NO_TELEMETRY: "1"
+    volumes:
+      - ../../apps/mobile:/app
+      - expo_modules:/app/node_modules
+volumes:
+  data:
+  logs:
+  expo_modules:

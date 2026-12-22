@@ -1,0 +1,7 @@
+*
+!apps/api
+apps/api/vendor
+apps/api/node_modules
+apps/api/public/build
+apps/api/.env
+apps/api/database/*.sqlite
