@@ -33,9 +33,15 @@ case "${1:-up}" in
   *) die "Use: setup.sh [otp|info|logs|stop]" ;;
 esac
 
+[ "$(id -u)" = 0 ] || die "sudo ke saath chalao: sudo ./setup.sh"
 command -v docker >/dev/null || { echo "→ Docker install ho raha hai"; curl -fsSL https://get.docker.com | sh; }
-docker compose version >/dev/null 2>&1 || die "Docker Compose v2 chahiye"
-docker info >/dev/null 2>&1 || die "Docker nahi chal raha, ya sudo ke bina chalaya"
+if ! docker info >/dev/null 2>&1; then
+  echo "→ Docker start ho raha hai"
+  systemctl enable --now docker 2>/dev/null || service docker start || true
+  for _ in $(seq 15); do docker info >/dev/null 2>&1 && break; sleep 1; done
+  docker info >/dev/null 2>&1 || die "Docker start nahi hua. Ye output bhejo: sudo systemctl status docker --no-pager; sudo journalctl -u docker -n 30 --no-pager"
+fi
+docker compose version >/dev/null 2>&1 || die "Docker Compose v2 nahi hai. Ye chalao: curl -fsSL https://get.docker.com | sudo sh"
 
 if [ ! -f .env ]; then
   PUBLIC_IP="${PUBLIC_IP:-$(curl -4 -fsS -m 10 https://api.ipify.org || true)}"
