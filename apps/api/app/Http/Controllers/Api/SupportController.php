@@ -9,6 +9,14 @@ use Illuminate\Http\Request;
 
 class SupportController extends Controller
 {
+    /** The shop's own tickets with Console replies (newest first). */
+    public function index(Request $request): JsonResponse
+    {
+        return response()->json([
+            'tickets' => $request->user()->supportTickets()->latest('id')->limit(30)->get(['id', 'message', 'status', 'reply', 'created_at', 'updated_at']),
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([

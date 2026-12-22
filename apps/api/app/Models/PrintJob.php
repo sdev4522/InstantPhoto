@@ -17,6 +17,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'status',
     'printer_name',
     'printed_at',
+    'kind',
+    'parent_client_id',
+    'route',
+    'copies',
+    'printer_model',
+    'profile_id',
+    'error',
+    'attempts',
+    'debited',
+    'debited_sheets',
 ])]
 class PrintJob extends Model
 {
@@ -26,6 +36,10 @@ class PrintJob extends Model
             'count' => 'integer',
             'sheets' => 'integer',
             'printed_at' => 'datetime',
+            'copies' => 'integer',
+            'attempts' => 'integer',
+            'debited' => 'boolean',
+            'debited_sheets' => 'integer',
         ];
     }
 

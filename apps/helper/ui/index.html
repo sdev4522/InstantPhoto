@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TurantPhoto Helper</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">T</span><div><b>TurantPhoto Helper</b><small id="pcName">—</small></div></div>
+    <span class="ver" id="version"></span>
+  </header>
+
+  <main>
+    <section id="status" class="hero wait" aria-live="polite">
+      <div class="hero-icon" id="statusIcon">…</div>
+      <div>
+        <div class="hero-title" id="statusText">Starting…</div>
+        <div class="hero-sub" id="statusWhy">Getting the printer and network ready</div>
+      </div>
+    </section>
+
+    <section class="card pair hidden" id="pairCard">
+      <div class="card-head"><h2>Connect a phone</h2><button id="closePair" class="btn ghost sm">Close</button></div>
+      <ol class="steps">
+        <li>Open <b>TurantPhoto</b> on the phone</li>
+        <li>Tap <b>Settings → Connect PC helper / printer</b></li>
+        <li>Scan this QR code</li>
+      </ol>
+      <div id="qr" class="qr"></div>
+      <div class="manual">
+        <div><span>PC address</span><b id="ip">—</b></div>
+        <div><span>Code</span><b id="code" class="code">——————</b></div>
+      </div>
+      <div id="altIps" class="note"></div>
+      <div class="row"><span class="note" id="expires"></span><button id="newQr" class="btn ghost sm">New code</button></div>
+      <p class="note">The phone must be on the same Wi-Fi as this PC.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Printer</h2><button id="changePrinter" class="btn ghost sm">Change</button></div>
+      <div class="printer">
+        <div class="printer-name" id="printer">—</div>
+        <span class="pill" id="printerPill">—</span>
+      </div>
+      <div id="printerList" class="list hidden"></div>
+      <button id="testPrint" class="btn primary">Print test sheet</button>
+      <p class="note">Test sheets are free and print at exact size — use one after changing paper or printer.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Phones</h2><button id="addPhone" class="btn ghost sm">+ Connect a phone</button></div>
+      <div id="devices" class="list"></div>
+      <p class="note">Pair once — phones stay connected after restarts and Wi-Fi changes.</p>
+    </section>
+
+
+    <section class="card stats">
+      <div><span class="num" id="today">0</span><span class="lbl">Printed today</span></div>
+      <div><span class="num" id="queue">0</span><span class="lbl">In queue</span></div>
+      <div class="last"><span class="lbl">Last print</span><span id="last">—</span></div>
+    </section>
+
+    <section class="card">
+      <label class="switch-row">
+        <div><b>Start with Windows</b><span class="note">Runs quietly in the tray when the PC turns on</span></div>
+        <input type="checkbox" id="autostart" role="switch"><span class="switch" aria-hidden="true"></span>
+      </label>
+    </section>
+  </main>
+
+  <footer>
+    <span>Closing this window keeps the Helper running in the tray.</span>
+    <button id="logs" class="link">Open logs</button>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <dialog id="quitDlg">
+    <h3>Quit TurantPhoto Helper?</h3>
+    <p>Phones can't print to this PC while it's closed. It starts again automatically within 5 minutes and when the PC restarts.</p>
+    <div class="row end">
+      <button id="quitYes" class="btn ghost">Quit</button>
+      <button id="quitNo" class="btn primary inline">Keep running</button>
+    </div>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>

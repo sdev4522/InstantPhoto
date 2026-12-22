@@ -34,6 +34,10 @@ class AuthController extends Controller
 
         try {
             $payload = $this->otpService->send($mobile);
+        } catch (\LogicException $e) {
+            report($e);
+
+            return response()->json(['message' => 'OTP service unavailable. Please try again later.', 'error' => 'otp_unavailable'], 503);
         } catch (RuntimeException $e) {
             return response()->json([
                 'message' => $e->getMessage(),

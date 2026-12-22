@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TurantPhoto Helper",
+  "version": "0.2.0",
+  "identifier": "in.turantphoto.helper",
+  "mainBinaryName": "turantphoto-helper",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "TurantPhoto Helper",
+        "width": 440,
+        "height": 720,
+        "minWidth": 400,
+        "minHeight": 560,
+        "resizable": true,
+        "visible": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "binaries/SumatraPDF.exe": "SumatraPDF.exe",
+      "binaries/SumatraPDF-LICENSE.txt": "SumatraPDF-LICENSE.txt"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": [
+          "English"
+        ],
+        "installerHooks": "./windows/hooks.nsh",
+        "displayLanguageSelector": false,
+        "startMenuFolder": "TurantPhoto"
+      }
+    },
+    "publisher": "TurantPhoto",
+    "copyright": "© 2026 TurantPhoto",
+    "shortDescription": "Prints exact-size photos from the TurantPhoto app to a USB printer",
+    "longDescription": "Runs in the system tray, starts with Windows and lets paired phones print passport photos to this PC's printer over the shop Wi-Fi.",
+    "category": "Utility"
+  }
+}

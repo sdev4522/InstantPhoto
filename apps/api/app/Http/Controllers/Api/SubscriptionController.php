@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppConfig;
 use App\Models\Payment;
 use App\Models\Subscription;
+use App\Services\Billing\PlaySubscriptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,22 @@ class SubscriptionController extends Controller
             'play_purchase_token' => ['nullable', 'string', 'max:512'],
         ]);
 
-        if (config('turantphoto.payment_driver', 'stub') !== 'stub') {
+        // Google Play Billing: the only path that grants a plan in production.
+        if (config('turantphoto.payment_driver') === 'play') {
+            $p = $request->validate(['purchase_token' => ['required', 'string', 'max:255'], 'product_id' => ['required', 'string', 'max:100']]);
+            try {
+                $sub = app(PlaySubscriptions::class)->verify($request->user(), $p['purchase_token'], $p['product_id']);
+            } catch (\RuntimeException $e) {
+                report($e);
+
+                return response()->json(['message' => 'Payment could not be verified.', 'error' => $e->getMessage()], 422);
+            }
+
+            return response()->json(['ok' => true, 'plan' => $sub->plan, 'subscription' => $sub, 'quota_balance' => $request->user()->quotaBalance()]);
+        }
+
+        // The stub marks payments paid without any gateway proof: dev/staging only, never production.
+        if (config('turantphoto.payment_driver') !== 'stub' || app()->environment('production')) {
             return response()->json([
                 'message' => 'Live payment verification is not configured yet (Phase 4).',
                 'error' => 'payment_gateway_unconfigured',

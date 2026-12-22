@@ -2,8 +2,6 @@
 
 namespace App\Models;
 
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -11,7 +9,7 @@ use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password', 'role'])]
 #[Hidden(['password', 'remember_token'])]
-class AdminUser extends Authenticatable implements FilamentUser
+class AdminUser extends Authenticatable
 {
     use Notifiable;
 
@@ -24,7 +22,7 @@ class AdminUser extends Authenticatable implements FilamentUser
         ];
     }
 
-    public function canAccessPanel(Panel $panel): bool
+    public function canUseConsole(): bool
     {
         return in_array($this->role, ['super_admin', 'support'], true);
     }

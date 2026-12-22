@@ -20,7 +20,12 @@ return [
     | Phase 4 will wire Razorpay and Google Play Billing. Keep "stub" for dev
     | or "unconfigured" to return 501 on live verification calls.
     */
-    'payment_driver' => env('TURANTPHOTO_PAYMENT_DRIVER', 'stub'),
+    'review_mobile' => env('TURANTPHOTO_REVIEW_MOBILE'),
+    'review_otp' => env('TURANTPHOTO_REVIEW_OTP'),
+    'support_email' => env('TURANTPHOTO_SUPPORT_EMAIL'),
+    'support_whatsapp' => env('TURANTPHOTO_SUPPORT_WHATSAPP'),
+
+    'payment_driver' => env('TURANTPHOTO_PAYMENT_DRIVER', env('APP_ENV') === 'production' ? 'unconfigured' : 'stub'),
 
     /*
     |--------------------------------------------------------------------------
@@ -43,5 +48,15 @@ return [
             'play_billing_enabled' => true,
             'form_presets' => false,
         ],
+        // Print routes (Wi-Fi IPP direct / PC Helper). ipp_blocked_models forces the Helper route for
+        // models that failed the real-shop test (decide from data, not guesses).
+        'printer' => [
+            'ipp_enabled' => true,
+            'ipp_blocked_models' => [],
+            'helper_protocol' => 1,
+            'helper_min_version' => '0.1.0',
+            'helper_download_url' => '',
+        ],
+        'free_reprint_minutes' => 10,
     ],
 ];
